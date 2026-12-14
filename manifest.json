@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Dispy",
   "short_name": "Dispy",
-  "version": "1.0.1",
-  "description": "A local Discord profile and account inspector.",
-  "permissions": ["activeTab", "tabs", "scripting", "downloads", "sidePanel"],
+  "version": "2.0.0",
+  "description": "Discord profile discovery and monitoring dashboard.",
+  "permissions": ["activeTab", "tabs", "scripting", "downloads", "sidePanel", "storage"],
   "host_permissions": [
     "https://discord.com/*",
     "https://canary.discord.com/*",
@@ -12,24 +12,12 @@
     "https://cdn.discordapp.com/*",
     "https://media.discordapp.net/*"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
-  "action": {
-    "default_title": "Open Dispy"
-  },
-  "side_panel": {
-    "default_path": "sidepanel.html"
-  },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://discord.com/*",
-        "https://canary.discord.com/*",
-        "https://ptb.discord.com/*"
-      ],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    }
-  ]
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "Open Dispy"},
+  "side_panel": {"default_path": "sidepanel.html"},
+  "content_scripts": [{
+    "matches": ["https://discord.com/*", "https://canary.discord.com/*", "https://ptb.discord.com/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
 }
