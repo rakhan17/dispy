@@ -17,9 +17,9 @@ async function discord(message){
 }
 async function loadSaved(){
  const data=await chrome.storage.local.get("dispyProfiles");
- saved=data.dispyProfiles||{};
+ saved=data.dispyProfiles||{};discovered=data.dispyDiscovered||{};
 }
-async function persist(){await chrome.storage.local.set({dispyProfiles:saved})}
+async function persist(){await chrome.storage.local.set({dispyProfiles:saved,dispyDiscovered:discovered})}
 function mergeUser(user,store=saved){
  if(!user)return;
  const id=key(user);if(!id)return;
@@ -32,7 +32,7 @@ async function onDiscovered(users){
    const id=key(user);if(!id)continue;
    const old=discovered[id];
    discovered[id]={...old,...user};
-   if(saved[id]){mergeUser(user);changed=true}
+   mergeUser(user,discovered);changed=true;if(saved[id])mergeUser(user);
  }
  if(changed)await persist();
  if(page==="home"||page==="saved")render();
@@ -64,7 +64,7 @@ function detailView(u){
  '<div class="detail-name">'+esc(u.displayName||u.username||"Discord user")+'</div><div class="detail-id">'+esc(u.username||"Username unavailable")+' · '+esc(u.id||"ID unavailable")+'</div>'+
  '<span class="pill">'+(u.source==="self-account-panel"?"YOUR ACCOUNT":"PROFILE DETECTED")+'</span>'+
  '<div class="action-row"><button class="small-button primary" data-action="save">'+(isSaved?"Saved ✓":"Save profile")+'</button><button class="small-button" data-action="refresh-detail">Refresh details</button></div></div></section>'+
- '<section class="panel"><div class="panel-title">PROFILE INFORMATION</div>'+row("User ID",u.id)+row("Display name",u.displayName)+row("Username",u.username)+row("Account status",u.status)+row("Privacy",u.private)+row("Nitro",u.nitro)+row("Name font",u.nameStyle?.font)+row("Name color",u.nameStyle?.color)+row("Name gradient",u.nameStyle?.gradient)+row("Profile background",u.backgroundColor)+row("Custom status",u.customStatus)+row("First detected",u.firstSeen?new Date(u.firstSeen).toLocaleString():"This session")+row("Last updated",u.updatedAt?new Date(u.updatedAt).toLocaleString():"Unknown")+'</section>'+
+ '<section class="panel"><div class="panel-title">PROFILE INFORMATION</div>'+row("User ID",u.id)+row("Display name",u.displayName)+row("Username",u.username)+row("Account status",u.status)+row("Privacy",u.private)+row("Nitro",u.nitro)+row("Name font",u.nameStyle?.font)+row("Name color",u.nameStyle?.color)+row("Name gradient",u.nameStyle?.gradient)+row("Profile background",u.backgroundColor)+row("Custom status",u.customStatus)+row("Account status",u.status)+row("Privacy",u.private)+row("Nitro",u.nitro)+row("Name font",u.nameStyle?.font)+row("Name color",u.nameStyle?.color)+row("Name gradient",u.nameStyle?.gradient)+row("Profile background",u.backgroundColor)+row("Custom status",u.customStatus)+row("First detected",u.firstSeen?new Date(u.firstSeen).toLocaleString():"This session")+row("Last updated",u.updatedAt?new Date(u.updatedAt).toLocaleString():"Unknown")+'</section>'+
  '<section class="panel"><div class="panel-title">PROFILE APPEARANCE</div>'+row("Avatar",u.avatar?"Detected":"Not detected")+row("Banner",u.banner?"Image detected":"No image")+row("Banner color",u.bannerColor||"Not detected")+
  (u.banner?'<img src="'+esc(u.banner)+'" style="width:100%;max-height:130px;object-fit:cover;border-radius:7px;margin-top:8px">':"")+
  (assets.length?'<div class="asset-grid" style="margin-top:9px">'+assets.map(a=>'<div class="asset"><img src="'+esc(a.url)+'" alt=""><div>'+esc(a.alt||a.title||"Profile asset")+'</div></div>').join("")+'</div>':"")+
