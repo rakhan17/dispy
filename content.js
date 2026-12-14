@@ -86,10 +86,14 @@
     const bannerEl = root.querySelector('[class*="banner"]');
     const banner = bannerEl ? getUrl(bannerEl) : "";
     const bannerStyle = bannerEl ? getComputedStyle(bannerEl) : null;
-    const bannerColor = bannerStyle?.backgroundColor && bannerStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
-      ? bannerStyle.backgroundColor : "Not detected";
     const profileSurface = root.querySelector('[class*="userProfile"],[class*="profilePanel"],[class*="userPopout"]') || root;
     const surfaceStyle = getComputedStyle(profileSurface);
+    const bannerColor = bannerStyle?.backgroundColor && bannerStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
+      ? bannerStyle.backgroundColor
+      : surfaceStyle.getPropertyValue("--profile-gradient-primary").trim() ||
+        surfaceStyle.getPropertyValue("--profile-gradient-secondary").trim() ||
+        surfaceStyle.getPropertyValue("--profile-gradient-overlay").trim() ||
+        surfaceStyle.backgroundColor || "Not detected";
     const nameEl = root.querySelector('[class*="displayName"],[class*="nameTag"]');
     const nameStyle = nameEl ? getComputedStyle(nameEl) : null;
     const labels = [...root.querySelectorAll("[aria-label],[title]")].map(el =>
