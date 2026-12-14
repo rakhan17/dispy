@@ -1,29 +1,33 @@
 # Dispy
 
-**Dispy** is a lightweight Chrome Manifest V3 side-panel extension for inspecting profile information that Discord has already rendered in the active tab.
+Dispy is a Chrome Manifest V3 side-panel dashboard for discovering and inspecting Discord profiles rendered in the active Discord web tab.
 
-## Features
-- Opens as a real Chrome side panel, not an overlay inside Discord.
-- Reads the currently visible account panel and a profile currently open in Discord.
-- Shows visible avatar/banner assets and downloads them directly from Discord's CDN.
-- Searches user-name elements already rendered in the current Discord page.
-- Keeps search input inside the side panel, so typing does not go into Discord chat.
+## Version 2.0
+- Overview dashboard with automatically discovered users from the active page.
+- Search/filter users already loaded in the current Discord view.
+- Open a detected user and inspect visible profile information, avatar, banner, visible badges/assets, and activity text.
+- Save profiles persistently with `chrome.storage.local`.
+- The saved list survives browser restarts and Discord page refreshes on the same Chrome profile.
+- Runs locally in the browser side panel.
 
-## Install (Chrome)
+## Install
 1. Download or clone this repository.
 2. Open `chrome://extensions`.
-3. Enable **Developer mode**.
+3. Enable Developer mode.
 4. Click **Load unpacked** and select the Dispy folder.
-5. Open `https://discord.com/app` and refresh the page once.
-6. Click the Dispy extension icon. It opens in Chrome's side panel.
+5. Open Discord Web at `https://discord.com/app`.
+6. Click the Dispy extension icon to open the side panel.
 
-## Notes and limitations
-- Search is limited to user elements already loaded in the active Discord page. It is not a global Discord user directory.
-- Dispy does not use Discord private APIs, session tokens, or hidden endpoints.
-- Private activity, hidden wishlist data, and profile inventory that Discord has not exposed to the current page cannot be retrieved.
-- Discord changes its DOM frequently. If account/profile detection stops working after a Discord update, selectors in `content.js` may need adjustment.
+After updating an existing installation, click **Reload** on the Dispy card in `chrome://extensions`, then refresh the Discord tab.
+
+## Important limitations
+- Automatic discovery is limited to users Discord has already rendered in the active page. It does not crawl every member of every server in the background.
+- Username search filters the users currently detected/rendered in that page. It is not a global Discord username lookup service.
+- Detailed profile fields depend on what Discord renders after a profile is opened. Some profile decorations, effects, badges, activities, and assets may not be present in the DOM and therefore may not be detected.
+- Saved profile records are local snapshots. They are not a live copy of Discord's private account database.
+- Dispy does not read, export, or store Discord authentication cookies or session tokens.
 
 ## Project
-- Extension name: **Dispy**
-- Version: 1.0.0
+- Name: **Dispy**
+- Version: **2.0.0**
 - Platform: Chrome / Chromium-based browsers
