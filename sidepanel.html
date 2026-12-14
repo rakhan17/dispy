@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Dispy</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-mark">D</div>
+      <div><div class="brand">DISPY</div><div class="subtitle">DISCORD ACCOUNT INSPECTOR</div></div>
+    </div>
+    <button class="icon-button" id="refresh" type="button" title="Refresh data" aria-label="Refresh">↻</button>
+  </header>
+  <div class="connection" id="connection"><span class="status-dot"></span><span id="connection-label">Menunggu Discord…</span></div>
+  <nav class="tabs" aria-label="Inspector sections">
+    <button class="tab active" data-tab="profile" type="button">Profile</button>
+    <button class="tab" data-tab="style" type="button">Style</button>
+    <button class="tab" data-tab="activity" type="button">Activity</button>
+    <button class="tab" data-tab="search" type="button">Search</button>
+  </nav>
+  <main id="content" aria-live="polite"><div class="loading"><span class="spinner"></span> Menghubungkan ke Discord…</div></main>
+  <footer><span>DISPY</span><span>Local inspection · v1.0.0</span></footer>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
