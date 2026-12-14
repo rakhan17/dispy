@@ -108,7 +108,9 @@
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message?.type?.startsWith("DISPY_")) return;
     try {
-      if (message.type === "DISPY_GET_SNAPSHOT") {
+      if (message.type === "DISPY_PING") {
+        sendResponse({ ok: true });
+      } else if (message.type === "DISPY_GET_SNAPSHOT") {
         sendResponse({ ok: true, data: snapshot() });
       } else if (message.type === "DISPY_SEARCH_USERS") {
         sendResponse({ ok: true, results: searchUsers(String(message.query || "")) });
