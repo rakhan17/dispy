@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Dispy",
   "short_name": "Dispy",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Discord profile discovery and monitoring dashboard.",
   "permissions": [
     "activeTab",
@@ -23,11 +23,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open Dispy",
-    "default_icon": {
-      "16": "dispy.svg",
-      "32": "dispy.svg"
-    }
+    "default_title": "Open Dispy"
   },
   "side_panel": {
     "default_path": "sidepanel.html"
@@ -44,11 +40,5 @@
       ],
       "run_at": "document_idle"
     }
-  ],
-  "icons": {
-    "16": "dispy.svg",
-    "32": "dispy.svg",
-    "48": "dispy.svg",
-    "128": "dispy.svg"
-  }
+  ]
 }
