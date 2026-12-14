@@ -1,187 +1,133 @@
-const $ = selector => document.querySelector(selector);
-const contentRoot = $("#content");
-const connection = $("#connection");
-const connectionLabel = $("#connection-label");
-let activeTab = "profile";
-let activeTabId = null;
-let snapshotData = null;
-let searchTimer = null;
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[char]));
+const $=s=>document.querySelector(s);
+const content=$("#content"), summary=$("#summary"), connection=$("#connection-label");
+let page="home", selected=null, activeTabId=null, saved={}, discovered={}, searchTimer=null;
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const key=u=>u?.id||u?.avatar||u?.username;
+const image=(url,cls="user-avatar")=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="">':'<div class="'+cls+'"></div>';
+function setStatus(v){connection.textContent=v.toUpperCase()}
+async function connect(){
+ const r=await chrome.runtime.sendMessage({type:"DISPY_CONNECT"});
+ if(!r?.ok) throw new Error(r?.error||"Discord tidak tersambung");
+ activeTabId=r.tabId;setStatus("connected");return r.tabId;
 }
-function setConnection(state, label) {
-  connection.className = "connection " + state;
-  connectionLabel.textContent = label;
+async function discord(message){
+ const tab=activeTabId||await connect();
+ try{return await chrome.tabs.sendMessage(tab,message)}
+ catch(e){activeTabId=null;throw new Error("Koneksi ke Discord terputus. Tekan refresh untuk menyambungkan ulang.")}
 }
-async function discordTab() {
-  const result = await chrome.runtime.sendMessage({ type: "DISPY_CONNECT" });
-  if (!result?.ok) throw new Error(result?.error || "Gagal menghubungkan ke Discord.");
-  activeTabId = result.tabId;
-  return result.tabId;
+async function loadSaved(){
+ const data=await chrome.storage.local.get("dispyProfiles");
+ saved=data.dispyProfiles||{};
 }
-async function sendToDiscord(message) {
-  const tabId = activeTabId || await discordTab();
-  try {
-    return await chrome.tabs.sendMessage(tabId, message);
-  } catch {
-    throw new Error("Dispy belum terhubung ke halaman Discord. Refresh tab Discord, lalu coba lagi.");
+async function persist(){await chrome.storage.local.set({dispyProfiles:saved})}
+function mergeUser(user,store=saved){
+ if(!user)return;
+ const id=key(user);if(!id)return;
+ const previous=store[id]||{};
+ store[id]={...previous,...user,id:user.id||previous.id||"",firstSeen:previous.firstSeen||Date.now(),lastSeen:Date.now()};
+}
+async function onDiscovered(users){
+ let changed=false;
+ for(const user of users||[]){
+   const id=key(user);if(!id)continue;
+   const old=discovered[id];
+   discovered[id]={...old,...user};
+   if(saved[id]){mergeUser(user);changed=true}
+ }
+ if(changed)await persist();
+ if(page==="home"||page==="saved")render();
+}
+function allUsers(){return Object.values({...discovered,...saved}).sort((a,b)=>(b.lastSeen||b.updatedAt||0)-(a.lastSeen||a.updatedAt||0))}
+function userItem(u){
+ return '<button class="user-item" data-user="'+esc(key(u))+'">'+image(u.avatar)+'<span class="user-meta"><span class="user-name">'+esc(u.displayName||u.username||"Unknown user")+'</span><span class="user-handle">'+esc(u.username||"Discord profile")+(saved[key(u)]?" · saved":"")+'</span></span><span class="user-arrow">›</span></button>'
+}
+function homeView(){
+ const users=allUsers();
+ return '<div class="section-head"><h2>Detected users</h2><span class="count">'+users.length+' FOUND</span></div>'+
+ '<div class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" autocomplete="off" placeholder="Find username in loaded Discord users…"></div>'+
+ (users.length?'<div class="user-list">'+users.map(userItem).join("")+'</div>':'<div class="empty"><strong>No users detected yet</strong>Dispy akan mengumpulkan profil yang muncul di halaman Discord. Buka server, channel, atau daftar member untuk mulai mendeteksi.')+
+ '<p class="note" style="margin-top:12px">Pemindaian otomatis hanya mencakup pengguna yang benar-benar dimuat di halaman Discord aktif. Masukkan username untuk menyaring hasil yang ditemukan.</p>';
+}
+function savedView(){
+ const users=Object.values(saved).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
+ return '<div class="section-head"><h2>Saved profiles</h2><span class="count">'+users.length+' SAVED</span></div>'+
+ (users.length?'<div class="user-list">'+users.map(userItem).join("")+'</div>':'<div class="empty"><strong>Belum ada profil tersimpan</strong>Buka profil dari Overview lalu tekan Save profile.</div>');
+}
+function row(label,value){return '<div class="data-row"><span>'+esc(label)+'</span><span>'+esc(value||"Not detected")+'</span></div>'}
+function detailView(u){
+ const id=key(u), isSaved=!!saved[id];
+ const banner=u.banner?'<img src="'+esc(u.banner)+'" style="width:100%;height:100%;object-fit:cover">':"";
+ const assets=(u.assets||[]).filter(a=>a.url).slice(0,24);
+ return '<button class="back" data-action="back">‹ Back to overview</button>'+
+ '<section class="detail-hero"><div class="detail-banner">'+banner+'</div><div class="detail-main">'+image(u.avatar,"detail-avatar")+
+ '<div class="detail-name">'+esc(u.displayName||u.username||"Discord user")+'</div><div class="detail-id">'+esc(u.username||"Username unavailable")+' · '+esc(u.id||"ID unavailable")+'</div>'+
+ '<span class="pill">'+(u.source==="self-account-panel"?"YOUR ACCOUNT":"PROFILE DETECTED")+'</span>'+
+ '<div class="action-row"><button class="small-button primary" data-action="save">'+(isSaved?"Saved ✓":"Save profile")+'</button><button class="small-button" data-action="refresh-detail">Refresh details</button></div></div></section>'+
+ '<section class="panel"><div class="panel-title">PROFILE INFORMATION</div>'+row("User ID",u.id)+row("Display name",u.displayName)+row("Username",u.username)+row("First detected",u.firstSeen?new Date(u.firstSeen).toLocaleString():"This session")+row("Last updated",u.updatedAt?new Date(u.updatedAt).toLocaleString():"Unknown")+'</section>'+
+ '<section class="panel"><div class="panel-title">PROFILE APPEARANCE</div>'+row("Avatar",u.avatar?"Detected":"Not detected")+row("Banner",u.banner?"Detected":"Not detected")+
+ (u.banner?'<img src="'+esc(u.banner)+'" style="width:100%;max-height:130px;object-fit:cover;border-radius:7px;margin-top:8px">':"")+
+ (assets.length?'<div class="asset-grid" style="margin-top:9px">'+assets.map(a=>'<div class="asset"><img src="'+esc(a.url)+'" alt=""><div>'+esc(a.alt||a.title||"Profile asset")+'</div></div>').join("")+'</div>':"")+
+ '<p class="note">Dekorasi, frame, efek, dan badge hanya akan muncul bila aset atau labelnya tersedia di elemen profil yang sedang dirender Discord.</p></section>'+
+ '<section class="panel"><div class="panel-title">BADGES & PROFILE ITEMS</div>'+(u.badges?.length?u.badges.map(x=>'<span class="pill">'+esc(x)+'</span>').join(" "):'<p class="note">Belum ada badge yang terbaca dari tampilan profil.</p>')+'</section>'+
+ '<section class="panel"><div class="panel-title">ACTIVITY</div>'+(u.activity?.length?u.activity.map(x=>'<div class="activity">'+esc(x)+'</div>').join(""):'<p class="note">Tidak ada aktivitas yang terlihat pada elemen profil yang sedang dimuat.</p>')+'</section>'+
+ (u.bio?'<section class="panel"><div class="panel-title">VISIBLE PROFILE TEXT</div><p class="note">'+esc(u.bio)+'</p></section>':"");
+}
+function render(){
+ document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+ $("#detail-nav").hidden=page!=="detail";
+ if(page==="home")content.innerHTML=homeView();
+ else if(page==="saved")content.innerHTML=savedView();
+ else content.innerHTML=selected?detailView(selected):homeView();
+}
+async function refresh(){
+ try{
+  await connect();
+  const r=await discord({type:"DISPY_GET_SNAPSHOT"});
+  if(!r?.ok)throw new Error(r?.error||"Snapshot gagal");
+  const data=r.data||{};
+  if(data.self){data.self.source="self-account-panel";mergeUser(data.self);discovered[key(data.self)]=data.self}
+  await onDiscovered(data.users||[]);
+  if(data.openProfile?.id){mergeUser(data.openProfile);discovered[key(data.openProfile)]=data.openProfile}
+  await persist();
+  summary.textContent=Object.keys(discovered).length+" profiles discovered · automatic scanning active";
+  setStatus("monitoring");render();
+ }catch(e){setStatus("offline");summary.textContent=e.message;content.innerHTML='<div class="empty"><strong>Discord connection unavailable</strong>'+esc(e.message)+'<br><br>Pastikan tab Discord aktif, lalu tekan refresh.</div>'}
+}
+async function selectUser(id){
+ let u=discovered[id]||saved[id];if(!u)return;
+ selected={...u};page="detail";render();
+ try{
+  if(u.token){
+   await discord({type:"DISPY_OPEN_USER",token:u.token});
+   await new Promise(resolve=>setTimeout(resolve,500));
+   const r=await discord({type:"DISPY_GET_SNAPSHOT"});
+   if(r?.data?.openProfile){
+    selected={...selected,...r.data.openProfile};
+    mergeUser(selected);discovered[key(selected)]=selected;await persist();render();
+   }
   }
+ }catch(e){setStatus("partial")}
 }
-async function refreshData() {
-  contentRoot.innerHTML = '<div class="loading"><span class="spinner"></span> Membaca halaman Discord…</div>';
-  try {
-    await discordTab();
-    const response = await sendToDiscord({ type: "DISPY_GET_SNAPSHOT" });
-    if (!response?.ok) throw new Error(response?.error || "Gagal membaca Discord.");
-    snapshotData = response.data;
-    setConnection("connected", "Terhubung ke tab Discord");
-    renderTab();
-  } catch (error) {
-    snapshotData = null;
-    setConnection("error", "Discord belum terhubung");
-    contentRoot.innerHTML = '<div class="error-state"><strong>Belum bisa membaca Discord</strong><p>' + escapeHTML(error.message) + '</p><p class="note">Pastikan Discord terbuka di tab aktif. Setelah memasang Dispy, refresh Discord satu kali.</p></div>';
-  }
-}
-function card(title, body) {
-  return '<section class="card"><div class="card-title">' + title + '</div>' + body + '</section>';
-}
-function row(label, value) {
-  return '<div class="row"><span class="row-label">' + escapeHTML(label) + '</span><span class="row-value">' + escapeHTML(value || "Tidak tersedia") + '</span></div>';
-}
-function userCard(user, label, key) {
-  if (!user) return "";
-  const avatar = user.avatar
-    ? '<img class="avatar" src="' + escapeHTML(user.avatar) + '" alt="Avatar">'
-    : '<div class="avatar"></div>';
-  const banner = user.banner
-    ? '<img class="media-preview" src="' + escapeHTML(user.banner) + '" alt="Banner">'
-    : "";
-  return '<section class="card hero"><div class="banner"></div><div class="identity"><div class="avatar-row">' + avatar +
-    '<span class="pill">' + label + '</span></div><div class="display-name">' + escapeHTML(user.displayName || "Discord user") +
-    '</div><div class="username">' + escapeHTML(user.username || "Username tidak terbaca") + '</div>' +
-    (user.bio ? '<div class="bio">' + escapeHTML(user.bio.slice(0, 450)) + '</div>' : '') +
-    banner + '<div class="actions">' +
-    (user.avatar ? '<button class="button primary" data-download="' + key + '-avatar">Download avatar</button>' : '') +
-    (user.banner ? '<button class="button" data-download="' + key + '-banner">Download banner</button>' : '') +
-    '</div></div></section>';
-}
-function profileView() {
-  const self = snapshotData?.self;
-  if (!self) return '<div class="empty">Akun sendiri belum terdeteksi dari panel akun Discord. Pastikan kamu sudah login.</div>';
-  const id = self.id || "Tidak terbaca dari URL avatar";
-  let html = userCard(self, "MY ACCOUNT", "self");
-  html += card("My account details",
-    '<div class="grid"><div class="stat"><div class="stat-label">User ID</div><div class="stat-value">' + escapeHTML(id) +
-    '</div></div><div class="stat"><div class="stat-label">Data source</div><div class="stat-value">Account panel</div></div></div>' +
-    '<p class="note">Bagian ini selalu khusus akun yang sedang login. Profil teman yang dibuka tidak akan menggantikan identitas akunmu.</p>');
-  if (snapshotData.openProfile) {
-    html += card("Profile currently open in Discord",
-      '<p class="note">Ini profil lain yang sedang kamu buka di Discord, dipisahkan dari akunmu sendiri.</p>' +
-      '<strong>' + escapeHTML(snapshotData.openProfile.displayName || "Discord user") + '</strong>' +
-      row("User ID", snapshotData.openProfile.id || "Tidak terbaca"));
-  }
-  return html;
-}
-function styleView() {
-  const self = snapshotData?.self;
-  const viewed = snapshotData?.openProfile;
-  if (!self && !viewed) return '<div class="empty">Belum ada profil yang bisa diperiksa.</div>';
-  let html = "";
-  if (self) html += card("My account assets",
-    row("Avatar", self.avatar ? "Terdeteksi" : "Tidak terdeteksi") +
-    row("Banner", self.banner ? "Terdeteksi" : "Tidak terdeteksi"));
-  if (viewed) html += card("Currently opened profile",
-    row("Display name", viewed.displayName || "Tidak tersedia") +
-    row("Avatar", viewed.avatar ? "Terdeteksi" : "Tidak terdeteksi") +
-    row("Banner", viewed.banner ? "Terdeteksi" : "Tidak terdeteksi"));
-  html += card("Appearance inspection",
-    '<p class="note">Dispy hanya membaca aset yang sudah dimuat dan terlihat pada antarmuka Discord. Dekorasi avatar, efek profil, warna nama, wishlist, dan item yang tidak diekspos ke halaman aktif tidak akan ditebak atau diambil dari endpoint privat.</p>');
-  return html;
-}
-function activityView() {
-  return card("Activity visibility",
-    '<p class="note">Aktivitas hanya dapat ditampilkan jika Discord memperlihatkannya pada profil atau bagian halaman yang sedang aktif. Dispy tidak membaca aktivitas tersembunyi maupun riwayat game privat.</p>');
-}
-function searchView() {
-  return card("Find visible users",
-    '<input id="user-search" class="searchbox" type="search" autocomplete="off" spellcheck="false" placeholder="Cari nama dari halaman Discord…">' +
-    '<div class="search-results" id="search-results"><p class="note">Ketik minimal 2 karakter. Pencarian terbatas pada pengguna yang sudah dimuat di halaman Discord, bukan direktori global.</p></div>');
-}
-function renderTab() {
-  document.querySelectorAll(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === activeTab));
-  if (activeTab === "profile") contentRoot.innerHTML = profileView();
-  if (activeTab === "style") contentRoot.innerHTML = styleView();
-  if (activeTab === "activity") contentRoot.innerHTML = activityView();
-  if (activeTab === "search") contentRoot.innerHTML = searchView();
-}
-function downloadAsset(key) {
-  const [person, kind] = key.split("-");
-  const user = person === "self" ? snapshotData?.self : snapshotData?.openProfile;
-  const url = kind === "banner" ? user?.banner : user?.avatar;
-  if (!url) return;
-  const ext = url.match(/\.(gif|png|jpe?g|webp)(?:\?|$)/i)?.[1] || (url.includes("format=gif") ? "gif" : "png");
-  const filename = "dispy-" + person + "-" + kind + (user.id ? "-" + user.id : "") + "." + ext;
-  chrome.runtime.sendMessage({ type: "DISPY_DOWNLOAD", url, filename }).then(result => {
-    if (!result?.ok) setConnection("error", result?.error || "Unduhan gagal");
-    else setConnection("connected", "Unduhan dimulai");
-  }).catch(error => setConnection("error", error.message));
-}
-async function runSearch(query) {
-  const box = $("#search-results");
-  if (!box) return;
-  if (query.trim().length < 2) {
-    box.innerHTML = '<p class="note">Ketik minimal 2 karakter untuk mencari pengguna yang sudah dimuat.</p>';
-    return;
-  }
-  box.innerHTML = '<p class="note">Mencari…</p>';
-  try {
-    const response = await sendToDiscord({ type: "DISPY_SEARCH_USERS", query });
-    if (!response?.ok) throw new Error(response?.error || "Pencarian gagal.");
-    if (!response.results.length) {
-      box.innerHTML = '<p class="note">Tidak ada hasil yang cocok di elemen Discord yang sedang dimuat.</p>';
-      return;
-    }
-    box.innerHTML = response.results.map(user =>
-      '<div class="result" role="button" tabindex="0" data-token="' + escapeHTML(user.token) + '">' +
-      (user.avatar ? '<img src="' + escapeHTML(user.avatar) + '" alt="">' : '<div class="avatar" style="width:36px;height:36px;border-radius:50%"></div>') +
-      '<div><div class="result-name">' + escapeHTML(user.name) + '</div><div class="result-sub">' +
-      escapeHTML(user.id || "ID tidak tersedia") + '</div></div></div>'
-    ).join("");
-  } catch (error) {
-    box.innerHTML = '<p class="note">' + escapeHTML(error.message) + '</p>';
-  }
-}
-document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
-  activeTab = button.dataset.tab;
-  renderTab();
-}));
-$("#refresh").addEventListener("click", refreshData);
-contentRoot.addEventListener("click", async event => {
-  const download = event.target.closest("[data-download]");
-  if (download) return downloadAsset(download.dataset.download);
-  const result = event.target.closest("[data-token]");
-  if (result) {
-    try {
-      const response = await sendToDiscord({ type: "DISPY_OPEN_SEARCH_RESULT", token: result.dataset.token });
-      if (!response?.ok) setConnection("error", response?.error || "Tidak bisa membuka profil");
-      else {
-        setConnection("connected", "Profil dibuka di Discord");
-        setTimeout(refreshData, 350);
-      }
-    } catch (error) { setConnection("error", error.message); }
-  }
+chrome.runtime.onMessage.addListener(message=>{
+ if(message?.type==="DISPY_DISCOVERED_USERS")onDiscovered(message.users);
 });
-contentRoot.addEventListener("keydown", event => {
-  const result = event.target.closest("[data-token]");
-  if (result && (event.key === "Enter" || event.key === " ")) result.click();
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;render()}));
+$("#refresh").addEventListener("click",refresh);
+content.addEventListener("click",async e=>{
+ const item=e.target.closest("[data-user]");if(item){selectUser(item.dataset.user);return}
+ const action=e.target.closest("[data-action]")?.dataset.action;
+ if(action==="back"){page="home";selected=null;render()}
+ if(action==="save"&&selected){mergeUser(selected);await persist();render()}
+ if(action==="refresh-detail"){await refresh();if(selected){const match=discovered[key(selected)]||saved[key(selected)];if(match)selected=match;page="detail";render()}}
 });
-contentRoot.addEventListener("input", event => {
-  if (event.target.id !== "user-search") return;
-  clearTimeout(searchTimer);
-  const value = event.target.value;
-  searchTimer = setTimeout(() => runSearch(value), 280);
+content.addEventListener("input",e=>{
+ if(e.target.id!=="search")return;
+ clearTimeout(searchTimer);
+ const q=e.target.value.toLocaleLowerCase().trim();
+ searchTimer=setTimeout(()=>{
+  const box=content.querySelector(".user-list");if(!box)return;
+  const matches=allUsers().filter(u=>(u.username||u.displayName||"").toLocaleLowerCase().includes(q));
+  box.innerHTML=matches.map(userItem).join("")||'<div class="empty">Tidak ada username yang cocok pada pengguna yang sudah terdeteksi.</div>';
+ },120);
 });
-refreshData();
+(async()=>{await loadSaved();await refresh()})();
