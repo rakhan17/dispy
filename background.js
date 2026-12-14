@@ -1,6 +1,16 @@
 const DISCORD_TABS = new Set(["discord.com", "canary.discord.com", "ptb.discord.com"]);
 const CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 
+async function getDiscordTab() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab?.id || !tab.url) return null;
+  try {
+    return DISCORD_TABS.has(new URL(tab.url).hostname) ? tab : null;
+  } catch {
+    return null;
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
@@ -8,24 +18,25 @@ chrome.runtime.onStartup.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
 
-async function getDiscordTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id || !tab.url) return null;
-  try {
-    const host = new URL(tab.url).hostname;
-    return DISCORD_TABS.has(host) ? tab : null;
-  } catch {
-    return null;
-  }
-}
-
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== "string") return;
-  if (message.type === "DISPY_GET_ACTIVE_TAB") {
-    getDiscordTab().then(tab => sendResponse(tab ? { ok: true, tabId: tab.id, url: tab.url } : {
-      ok: false,
-      error: "Buka Discord di tab aktif terlebih dahulu."
-    })).catch(error => sendResponse({ ok: false, error: error.message }));
+
+  if (message.type === "DISPY_CONNECT") {
+    (async () => {
+      try {
+        const tab = await getDiscordTab();
+        if (!tab) throw new Error("Buka tab Discord terlebih dahulu, lalu buka Dispy dari tab tersebut.");
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["content.js"]
+        });
+        const check = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_PING" });
+        if (!check?.ok) throw new Error("Script Dispy belum merespons. Muat ulang tab Discord lalu coba lagi.");
+        sendResponse({ ok: true, tabId: tab.id, url: tab.url });
+      } catch (error) {
+        sendResponse({ ok: false, error: error.message || "Gagal menghubungkan ke Discord." });
+      }
+    })();
     return true;
   }
 
