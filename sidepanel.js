@@ -85,7 +85,7 @@ async function refresh(){
   const r=await discord({type:"DISPY_GET_SNAPSHOT"});
   if(!r?.ok)throw new Error(r?.error||"Snapshot gagal");
   const data=r.data||{};
-  if(data.self){data.self.source="self-account-panel";mergeUser(data.self);discovered[key(data.self)]=data.self}
+  if(data.self){data.self.source="self-account-panel";discovered[key(data.self)]={...(discovered[key(data.self)]||{}),...data.self};}
   await onDiscovered(data.users||[]);
   if(data.openProfile?.id){mergeUser(data.openProfile);discovered[key(data.openProfile)]=data.openProfile}
   await persist();
