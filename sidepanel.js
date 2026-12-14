@@ -17,8 +17,8 @@ function setConnection(state, label) {
   connectionLabel.textContent = label;
 }
 async function discordTab() {
-  const result = await chrome.runtime.sendMessage({ type: "DISPY_GET_ACTIVE_TAB" });
-  if (!result?.ok) throw new Error(result?.error || "Buka Discord di tab aktif terlebih dahulu.");
+  const result = await chrome.runtime.sendMessage({ type: "DISPY_CONNECT" });
+  if (!result?.ok) throw new Error(result?.error || "Gagal menghubungkan ke Discord.");
   activeTabId = result.tabId;
   return result.tabId;
 }
