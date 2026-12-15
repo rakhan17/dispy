@@ -1,4 +1,4 @@
-DISPY BROWSER EXTENSION
+DISPY BROWSER EXTENSION v2.3.0
 ======================
 
 Install in Chrome, Microsoft Edge, or another Chromium-based browser:
@@ -8,7 +8,7 @@ Install in Chrome, Microsoft Edge, or another Chromium-based browser:
 3. Enable Developer mode.
 4. Click "Load unpacked".
 5. Select the extracted folder containing manifest.json.
-6. Open Discord Web.
+6. Open the Dispy website and connect your Discord account using Connect Discord.\n7. After Discord redirects back to Dispy and shows Connected, open the extension.\n8. The extension verifies your Dispy session before enabling its features.\n\nA connected Dispy account is required. A Discord bot or server invitation is not required.
 
 Keep all extracted files together. Do not load the ZIP file directly.
 
