@@ -3,7 +3,7 @@ const content=$("#content"),summary=$("#summary"),connection=$("#connection-labe
 let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=u=>String(u?.id||u?.avatar||u?.username||"");
-const setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML="<i></i> "+esc(value);}
+function setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML="<i></i> "+esc(value);}
 const img=(url,cls="asset-image")=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="" loading="lazy">':"";
 const hexValue=v=>{const m=String(v||"").match(/#[0-9a-f]{3,8}/i);return m?m[0].toUpperCase():"";};
 async function connect(){
