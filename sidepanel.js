@@ -26,7 +26,7 @@ $("#push").addEventListener("click",async()=>{
  if(!result?.ok){state.running=false;status("Error");$("#subtitle").textContent=result?.error||"Gagal memulai Quest";render();}
  else state.tabId=result.tabId;
 });
-$("#stop").addEventListener("click",()=>{state.running=false;status("Stopped",true);render();});
+$("#stop").addEventListener("click",async()=>{await chrome.runtime.sendMessage({type:"DISPY_QUEST_STOP"});});
 chrome.runtime.onMessage.addListener(message=>{
  if(message?.type!=="DISPY_QUEST_EVENT")return;
  const {type,data={}}=message.event||{};
@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener(message=>{
   if(i>=0)state.quests[i]={...state.quests[i],...data};
   render();
  }
- if(type==="FINISH"){state.running=false;status("Connected",true);$("#subtitle").textContent=data.message||"Queue finished";render();}
+ if(type==="FINISH"||type==="STOPPED"){state.running=false;status("Connected",true);$("#subtitle").textContent=data.message||"Queue finished";render();}
  if(type==="ERROR"){state.running=false;status("Error");$("#subtitle").textContent=data.message||"Quest error";render();}
 });
 scan();
