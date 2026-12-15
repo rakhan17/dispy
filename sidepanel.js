@@ -138,5 +138,5 @@ content.addEventListener("input",e=>{
 content.addEventListener("click",async e=>{
  if(e.target.id==="find-submit"){const q=$("#find-query")?.value.trim()||"";if(/^\d{17,20}$/.test(q)){const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/users/"+q});}else{const hit=profileList().find(u=>(u.username||"").toLowerCase()===q.replace(/^@/,"").toLowerCase()||(u.displayName||"").toLowerCase()===q.toLowerCase());if(hit)openProfile(hit);else summary().textContent="Username belum ditemukan. Find username hanya dapat mencari akun yang sudah ter-scan.";}}
 });
-window.addEventListener("pagehide",()=>{chrome.runtime.sendMessage({type:"DISPY_SCANNER_STOP"}).catch(()=>{});},{once:true});
+const scannerLifetime=chrome.runtime.connect({name:"dispy-sidepanel"});
 (async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}await load();await refresh();})();

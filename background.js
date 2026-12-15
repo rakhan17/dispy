@@ -96,6 +96,16 @@ chrome.runtime.onStartup.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
 
+let sidepanelClients = 0;
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== "dispy-sidepanel") return;
+  sidepanelClients += 1;
+  port.onDisconnect.addListener(() => {
+    sidepanelClients = Math.max(0, sidepanelClients - 1);
+    if (sidepanelClients === 0) stopDiscordScanner().catch(() => {});
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== "string") return;
 
