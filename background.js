@@ -1,3 +1,4 @@
+const DISPY_ORIGIN = "https://dispycord.vercel.app";
 const DISCORD_TABS = new Set(["discord.com", "canary.discord.com", "ptb.discord.com"]);
 const CDN_HOSTS = new Set([
   "cdn.discordapp.com","media.discordapp.net","cdn.discordapp.net",
@@ -23,6 +24,22 @@ function extensionFromResponse(response,url){
   return (parsed.pathname.match(/\.(avif|webp|png|jpe?g|gif|apng|mp4|webm|mov|m4v|mp3|ogg|wav|m4a|flac|svg|pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|psd|ai|exe|dmg|apk)$/i)||[])[0]||".bin";
 }
 
+async function getDispySession() {
+  try {
+    const cookie = await chrome.cookies.get({ url: DISPY_ORIGIN, name: "dispy_session" });
+    if (!cookie?.value) return { connected: false, error: "Akun Discord belum terhubung ke Dispy." };
+    const response = await fetch(DISPY_ORIGIN + "/api/auth/session", {
+      method: "GET", headers: { Authorization: "Bearer " + cookie.value }, cache: "no-store"
+    });
+    if (!response.ok) return { connected: false, error: "Sesi Dispy tidak valid atau sudah kedaluwarsa." };
+    const data = await response.json();
+    if (!data?.authenticated || !data?.user?.id) return { connected: false, error: "Akun Discord belum terhubung ke Dispy." };
+    return { connected: true, user: data.user };
+  } catch {
+    return { connected: false, error: "Tidak dapat memverifikasi sesi Dispy. Periksa koneksi internet." };
+  }
+}
+
 async function getDiscordTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !tab.url) return null;
@@ -43,9 +60,21 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== "string") return;
 
+  if (message.type === "DISPY_AUTH_STATUS") {
+    getDispySession().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "DISPY_OPEN_CONNECT") {
+    chrome.tabs.create({ url: DISPY_ORIGIN + "/connect" }).then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
   if (message.type === "DISPY_CONNECT") {
     (async () => {
       try {
+        const auth = await getDispySession();
+        if (!auth.connected) throw new Error("Hubungkan akun Discord melalui website Dispy terlebih dahulu.");
         const tab = await getDiscordTab();
         if (!tab) throw new Error("Buka tab Discord terlebih dahulu, lalu buka Dispy dari tab tersebut.");
         await chrome.scripting.executeScript({
@@ -65,6 +94,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "DISPY_DOWNLOAD") {
     (async () => {
       try {
+        const auth = await getDispySession();
+        if (!auth.connected) throw new Error("Hubungkan akun Discord melalui website Dispy sebelum menggunakan ekstensi.");
         const url = new URL(message.url);
         if (url.protocol !== "https:" || !CDN_HOSTS.has(url.hostname) || !url.pathname.startsWith("/")) {
           throw new Error("Sumber unduhan bukan Discord CDN yang valid.");
