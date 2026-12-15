@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-const { CLIENT_ID, STATE_COOKIE, REDIRECT_URI, cookie } = require("./_lib/auth");
+const { CLIENT_ID, STATE_COOKIE, REDIRECT_URI, cookie } = require("../_lib/auth");
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") { res.statusCode = 405; return res.end("Method not allowed"); }
   if (!process.env.DISCORD_CLIENT_SECRET || !process.env.DISPY_SESSION_SECRET || !CLIENT_ID) {

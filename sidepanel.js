@@ -4,11 +4,12 @@ const summary=()=>$("#summary");
 let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer,authState=null,profileRequest=0;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=u=>String(u?.id||u?.avatar||u?.username||"");
-function setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML="<i></i> "+esc(value);}
+function setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML=(value==="Not connected"?"":"<i></i> ")+esc(value);}
 async function checkAuth(){const result=await chrome.runtime.sendMessage({type:"DISPY_AUTH_STATUS"});authState=result?.connected?result:null;return authState;}
 function renderAuthGate(message){
+ document.body.classList.add("auth-only");
  setConnection("Not connected");
- content.innerHTML='<section class="welcome"><div><div class="eyebrow">DISPY ACCOUNT</div><h1>Your Discord.<br>Your workspace.</h1><p>Masuk dengan Discord untuk membuka fitur Dispy.</p></div></section><section class="auth-gate"><div class="auth-gate-mark">d.</div><span class="eyebrow">ACCOUNT CONNECTION</span><h2>Connect your account</h2><p>'+esc(message||"Hubungkan akun Discord untuk melanjutkan.")+'</p><button class="primary-action" data-auth-connect>Continue with Discord <span>↗</span></button><button class="secondary-action" data-auth-refresh>Check connection again</button><small>Login bisa dimulai langsung dari ekstensi melalui halaman Connect Dispy.</small></section>';
+ content.innerHTML='<section class="auth-gate"><div class="auth-gate-mark"><img src="dispy.svg" alt="Dispy"></div><span class="eyebrow">ACCOUNT CONNECTION</span><h2>Connect your account</h2><p>'+esc(message||"Hubungkan akun Discord untuk melanjutkan.")+'</p><button class="primary-action" data-auth-connect>Continue with Discord <span>↗</span></button><button class="secondary-action" data-auth-refresh>Check connection again</button><small>Login bisa dimulai langsung dari ekstensi melalui halaman Connect Dispy.</small></section>';
 }
 const img=(url,cls="asset-image")=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="" loading="lazy">':"";
 const hexValue=v=>{const m=String(v||"").match(/#[0-9a-f]{3,8}/i);return m?m[0].toUpperCase():"";};
@@ -139,4 +140,4 @@ content.addEventListener("click",async e=>{
  if(e.target.id==="find-submit"){const q=$("#find-query")?.value.trim()||"";if(/^\d{17,20}$/.test(q)){const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/users/"+q});}else{const hit=profileList().find(u=>(u.username||"").toLowerCase()===q.replace(/^@/,"").toLowerCase()||(u.displayName||"").toLowerCase()===q.toLowerCase());if(hit)openProfile(hit);else summary().textContent="Username belum ditemukan. Find username hanya dapat mencari akun yang sudah ter-scan.";}}
 });
 const scannerLifetime=chrome.runtime.connect({name:"dispy-sidepanel"});
-(async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}await load();await refresh();})();
+(async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}document.body.classList.remove("auth-only");await load();await refresh();})();
