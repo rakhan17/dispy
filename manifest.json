@@ -3,7 +3,7 @@
   "name": "Dispy",
   "short_name": "Dispy",
   "version": "2.2.1",
-  "description": "Discord profile discovery and monitoring dashboard.",
+  "description": "Discord profile discovery and monitoring dashboard. Requires a connected Dispy account.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -11,7 +11,8 @@
     "downloads",
     "sidePanel",
     "storage",
-    "clipboardWrite"
+    "clipboardWrite",
+    "cookies"
   ],
   "host_permissions": [
     "https://discord.com/*",
@@ -22,7 +23,8 @@
     "https://cdn.discordapp.net/*",
     "https://media.discordapp.com/*",
     "https://images-ext-1.discordapp.net/*",
-    "https://images-ext-2.discordapp.net/*"
+    "https://images-ext-2.discordapp.net/*",
+    "https://dispycord.vercel.app/*"
   ],
   "background": {
     "service_worker": "background.js"
