@@ -298,6 +298,13 @@
           currentServer:location.pathname.match(/\/channels\/(\d+)/)?.[1]||"",
           page:location.href
         }});
+      }else if(message.type==="DISPY_OPEN_USER"){
+        const target=document.querySelector(`img[src*="/avatars/${CSS.escape(String(message.userId||""))}/"]`);
+        const clickable=target?.closest('button,[role="button"],[class*="clickable"]');
+        if(clickable){clickable.click();reply({ok:true});}else reply({ok:false,error:"Profil tidak sedang tampil di DOM Discord. Buka user dari Discord terlebih dahulu."});
+      }else if(message.type==="DISPY_ADD_FRIEND"){
+        const button=[...document.querySelectorAll("button,[role=button]")].find(el=>visible(el)&&/^(add friend|send friend request)$/i.test(clean(el.innerText||el.getAttribute("aria-label"))));
+        if(button){button.click();reply({ok:true});}else reply({ok:false,error:"Tombol Add Friend tidak tersedia pada profil ini."});
       }else if(message.type==="DISPY_OPEN_SELF"){
         const panel=document.querySelector('[class*="panels"]');
         const button=panel?.querySelector('button,[role="button"],[class*="avatar"]');
