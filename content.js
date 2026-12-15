@@ -23,9 +23,21 @@
     const match = bg.match(/url\((?:"([^"]+)"|'([^']+)'|([^)]*))\)/);
     return match ? safeUrl((match[1] || match[2] || match[3] || "").trim()) : "";
   };
-  // Keep the CDN URL byte-for-byte equivalent in path and query. Discord may
-  // serve animated assets as GIF, WebP, or another negotiated format.
-  const originalCdnUrl = value => safeUrl(value);
+  // Convert Discord's image-proxy attachment URLs back to the canonical CDN
+  // route when the original attachment path is recoverable. Keep signed URL
+  // parameters, but remove proxy-only resizing and format negotiation.
+  const originalCdnUrl = value => {
+    const safe = safeUrl(value);
+    if (!safe) return "";
+    try {
+      const url = new URL(safe);
+      if (url.hostname === "media.discordapp.net" && /^\/(attachments|ephemeral-attachments)\//.test(url.pathname)) {
+        url.hostname = "cdn.discordapp.com";
+        ["format", "width", "height", "quality"].forEach(key => url.searchParams.delete(key));
+      }
+      return url.href;
+    } catch { return safe; }
+  };
   const idFromAvatar = url => (String(url || "").match(/\/avatars\/(\d+)\//) || [])[1] || "";
   const first = (root, selectors) => {
     for (const selector of selectors) {
@@ -343,8 +355,8 @@
   }
   function visibleMedia(){
     const selector=[
-      "img","video","video source","audio source","a[href*='cdn.discordapp']",
-      "a[href*='media.discordapp']","[style*='background-image']",
+      "img","video","video source","audio","audio source","a[href*='cdn.discordapp']",
+      "a[href*='media.discordapp']","a[href*='/attachments/']","[style*='background-image']",
       "[data-attachment-id] a","[class*='attachment'] a[href]"
     ].join(",");
     const out=[],seen=new Set();
@@ -362,7 +374,7 @@
       const isGif=ext==="gif"||/format=gif/i.test(url)||el.getAttribute("data-animated")==="true";
       const isFile=/^(pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|svg|psd|ai|exe|dmg|apk)$/i.test(ext)||/application\//.test(mime);
       const type=isVideo?"video":isAudio?"audio":isGif?"gif":isFile?"file":"image";
-      const filename=decodeURIComponent(parsed.pathname.split("/").pop()||"discord-media");
+      let filename=parsed.pathname.split("/").pop()||"discord-media";try{filename=decodeURIComponent(filename);}catch{}
       const alt=clean(el.getAttribute("alt")||el.getAttribute("aria-label")||el.getAttribute("download")||el.closest("[data-attachment-id]")?.innerText||"");
       out.push({url,type,alt,filename,mime:mime||"",extension:ext||""});
       seen.add(url);
