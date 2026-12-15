@@ -180,7 +180,14 @@
     const customStatus=readText(root,['[class*="customStatus"]','[class*="custom-status"]'],240);
     const nameColor=colorHex(nameStyle?.color)||"";
     const bgColor=cssColors.map(colorHex).find(Boolean)||colorHex(surfaceStyle.backgroundColor)||"";
-    const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro/i.test(v));
+    const fontFamily=clean(nameStyle?.fontFamily||"");
+    const isDefaultFont=/^["']?gg sans["']?\s*,\s*["']?noto sans["']?/i.test(fontFamily);
+    const customFont=isDefaultFont?"":fontFamily.split(",")[0].replace(/^["']|["']$/g,"");
+    const nameClasses=String(nameEl?.className?.baseVal||nameEl?.className||"").toLowerCase();
+    const effectLabel=clean(nameEl?.getAttribute("data-text-variant")||nameEl?.getAttribute("aria-label")||"");
+    const knownEffects=["solid","gradient","neon","pop","gummy","prism","toon"];
+    const nameEffect=knownEffects.find(v=>effectLabel.toLowerCase().includes(v)||nameClasses.includes(v))||effectLabel;
+    const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro|subscriber since/i.test(v))||!!root.querySelector('[class*="premiumIcon"],[class*="nitroBadge"],[aria-label*="Nitro" i],[title*="Nitro" i]');
     const actionLabels=[...root.querySelectorAll("button,[role=button]")].filter(visible).map(el=>clean(el.innerText||el.getAttribute("aria-label")));
     const friendStatus=actionLabels.some(v=>/remove friend|unfriend/i.test(v))?"Friends":actionLabels.some(v=>/accept friend request/i.test(v))?"Incoming request":actionLabels.some(v=>/pending|cancel friend request/i.test(v))?"Request pending":actionLabels.some(v=>/add friend|send friend request/i.test(v))?"Not friends":"Not exposed";
     const tagNode=first(root,['[class*="guildTag"]','[class*="serverTag"]','[class*="clanTag"]']);
@@ -196,12 +203,12 @@
       privacy:labels.some(v=>/private profile/i.test(v))?"Private":"Not exposed by Discord UI",
       nitro:nitroVisible?"Visible":"Not exposed by Discord UI",
       badges,decorations,effects,frames,nameplates,wishlist,
-      bio:bio||"",customStatus:customStatus||"",
+      bio:bio||"",customStatus:customStatus||"",info:customStatus||"",
       activity:readActivities(root),
       nameStyle:{
-        font:nameStyle?.fontFamily||"",
+        font:customFont,
         color:nameColor,
-        effect:clean(nameEl?.getAttribute("data-text-variant")||nameEl?.getAttribute("class")||""),
+        effect:nameEffect,
         gradient:nameStyle?.backgroundImage&&nameStyle.backgroundImage!=="none"?nameStyle.backgroundImage:""
       },
       backgroundColor:bgColor,serverTag,

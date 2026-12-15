@@ -34,9 +34,9 @@ function profileView(u,isSelf=false){
  return '<button class="back" data-action="back">← Back</button>'+
  '<section class="profile-frame" style="--profile-bg:'+esc(hexValue(u.backgroundColor)||"#17191F")+'">'+banner+'<div class="profile-identity">'+img(u.avatar,"profile-avatar")+'<div class="identity-copy"><h2>'+esc(u.displayName||"Unknown user")+'</h2><span>'+esc(username)+'</span><small>ID '+esc(u.id||"")+'</small></div></div></section>'+
  '<div class="profile-actions">'+(!isSelf?'<button data-action="friend">＋ Add Friend</button>':"")+'<button data-action="refresh-profile">↻ Refresh</button>'+(u.avatar?'<button data-download-url="'+esc(u.avatar)+'" data-download-name="dispy-avatar-'+esc(u.id)+'">↓ Avatar</button>':"")+(u.banner?'<button data-download-url="'+esc(u.banner)+'" data-download-name="dispy-banner-'+esc(u.id)+'">↓ Banner</button>':"")+'</div>'+
- '<section class="panel"><header>ACCOUNT</header><div class="field-grid">'+field("Presence",u.status)+field("Nitro",u.nitro)+field("User ID",u.id)+'</div></section>'+
+ '<section class="panel"><header>ACCOUNT</header><div class="field-grid">'+field("Presence",u.status)+(!isSelf?field("Friend status",u.friendStatus||"Not exposed")+field("Privacy",u.privacy):"")+field("Nitro",u.nitro)+field("User ID",u.id)+'</div></section>'+
  '<section class="panel"><header>PROFILE LOOK</header><div class="field-grid">'+field("Name font",u.nameStyle?.font)+field("Name effect",u.nameStyle?.effect||"Not exposed")+'</div><h3>Banner color</h3>'+colorChip(u.bannerColor,"Banner color")+'<h3>Name color</h3>'+colorChip(u.nameStyle?.color,"Name color")+'<h3>Profile background</h3>'+colorChip(u.backgroundColor,"Profile background")+'</section>'+
- '<section class="panel"><header>BIO & STATUS</header><p class="bio">'+esc(u.bio||"No bio exposed")+'</p>'+field("Custom status",u.customStatus)+'</section>'+
+ '<section class="panel"><header>BIO & INFO</header><p class="bio">'+esc(u.bio||"No bio exposed")+'</p>'+field("Info",u.info||u.customStatus)+'</section>'+
  '<section class="panel"><header>SERVER TAG</header>'+(u.serverTag?'<div class="tag-row">'+img(u.serverTag.icon,"tag-icon")+'<div><b>'+esc(u.serverTag.name)+'</b><small>'+esc(u.serverTag.serverName)+'</small></div></div>':'<p class="empty-inline">Tidak ada server tag yang terekspos.</p>')+'</section>'+
  '<section class="panel"><header>BADGES · '+(u.badges?.length||0)+'</header>'+assetTiles(u.badges,"Tidak ada badge artwork yang terbaca dari tampilan Discord ini.")+'</section>'+
  '<section class="panel"><header>EQUIPPED PROFILE ITEMS</header><h3>Avatar decorations</h3>'+assetTiles(u.decorations,"No avatar decoration detected.")+'<h3>Profile effects</h3>'+assetTiles(u.effects,"No profile effect detected.")+'<h3>Avatar frames</h3>'+assetTiles(u.frames,"No avatar frame detected.")+'<h3>Nameplates</h3>'+assetTiles(u.nameplates,"No nameplate detected.")+'</section>'+
@@ -73,13 +73,32 @@ async function refresh(){
 }
 async function openProfile(u){
  selected=u;page="profile";render();
- try{await send({type:"DISPY_OPEN_USER",userId:u.id});await new Promise(r=>setTimeout(r,550));const snap=await send({type:"DISPY_GET_SNAPSHOT"});if(snap?.data?.openProfile?.id){selected={...u,...snap.data.openProfile};merge(selected);await persist();render();}}
- catch(e){console.warn("Dispy profile:",e.message);}
+ try{
+  const action=await send({type:"DISPY_OPEN_USER",userId:u.id});
+  if(!action?.ok)throw new Error(action?.error||"Discord tidak membuka profil target.");
+  let matched=null;
+  for(let attempt=0;attempt<12;attempt++){
+   await new Promise(r=>setTimeout(r,180));
+   const snap=await send({type:"DISPY_GET_SNAPSHOT"});
+   if(String(snap?.data?.openProfile?.id||"")===String(u.id)){matched=snap.data.openProfile;break;}
+  }
+  if(!matched)throw new Error("Profil target belum selesai dimuat. Data profil sebelumnya tidak akan dipakai.");
+  selected={...u,...matched};merge(selected);await persist();render();
+ }catch(e){console.warn("Dispy profile:",e.message);summary().textContent=e.message;}
 }
 async function openMyProfile(){
  page="myprofile";render();
- try{await send({type:"DISPY_OPEN_SELF"});await new Promise(r=>setTimeout(r,550));const snap=await send({type:"DISPY_GET_SNAPSHOT"});if(snap?.data?.openProfile?.id)selfProfile={...selfProfile,...snap.data.openProfile};render();}
- catch(e){if(summary())summary().textContent=e.message;}
+ try{
+  await send({type:"DISPY_OPEN_SELF"});
+  let matched=null;
+  for(let attempt=0;attempt<12;attempt++){
+   await new Promise(r=>setTimeout(r,180));
+   const snap=await send({type:"DISPY_GET_SNAPSHOT"});
+   if(snap?.data?.openProfile?.id&&snap.data.openProfile.id===selfProfile?.id){matched=snap.data.openProfile;break;}
+  }
+  if(matched)selfProfile={...selfProfile,...matched};
+  render();
+ }catch(e){if(summary())summary().textContent=e.message;}
 }
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
