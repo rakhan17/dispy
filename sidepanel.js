@@ -73,6 +73,7 @@ async function refresh(){
  try{
   const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}
   const r=await chrome.runtime.sendMessage({type:"DISPY_GET_ACTIVE_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
+  activeTabId=r.tabId;setConnection("Connected");
   const d=r.data||{};for(const u of d.users||[])merge(u);
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
