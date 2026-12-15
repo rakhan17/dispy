@@ -18,8 +18,30 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Create extension-only ZIP
+      - name: Validate extension files
+        shell: bash
         run: |
+          set -euo pipefail
+          required=(
+            manifest.json
+            background.js
+            content.js
+            sidepanel.html
+            sidepanel.css
+            sidepanel.js
+            icon128.png
+            dispy.svg
+            EXTENSION-README.txt
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error::Missing extension file: $file"; exit 1; }
+          done
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('manifest.json','utf8')); for (const f of [m.background?.service_worker,m.side_panel?.default_path,...(m.content_scripts||[]).flatMap(x=>x.js||[]),...Object.values(m.icons||{}).map(x=>x)]) if(f && !fs.existsSync(f)) throw new Error('Manifest references missing file: '+f);"
+
+      - name: Create extension-only ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p dist
           zip -j dist/dispy-extension.zip \
             manifest.json \
@@ -29,8 +51,10 @@ jobs:
             sidepanel.css \
             sidepanel.js \
             icon128.png \
+            dispy.svg \
             EXTENSION-README.txt
-          unzip -l dist/dispy-extension.zip
+          unzip -t dist/dispy-extension.zip
+          unzip -Z1 dist/dispy-extension.zip | sort
 
       - name: Publish or update nightly download
         if: github.ref == 'refs/heads/main'
