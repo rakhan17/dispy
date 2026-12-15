@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s);
 const content=$("#content"),connection=$("#connection-label");
 const summary=()=>$("#summary");
-let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer,authState=null;
+let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer,authState=null,profileRequest=0;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=u=>String(u?.id||u?.avatar||u?.username||"");
 function setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML="<i></i> "+esc(value);}
@@ -75,41 +75,49 @@ async function refresh(){
   const d=r.data||{};for(const u of d.users||[])merge(u);
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
-  if(d.openProfile?.id){if(d.openProfile.id===selfProfile?.id)selfProfile={...(selfProfile||{}),...d.openProfile};else merge(d.openProfile);if(page==="profile")selected={...(selected||{}),...d.openProfile};}
+  if(d.openProfile?.id){if(d.openProfile.id===selfProfile?.id)selfProfile={...(selfProfile||{}),...d.openProfile};else merge(d.openProfile);if(page==="profile"&&String(selected?.id||"")===String(d.openProfile.id))selected={...selected,...d.openProfile};}
   await persist();summary().textContent=profileList().length+" profiles discovered · automatic scanning active";render();
  }catch(e){setConnection("Disconnected");if(summary())summary().textContent=e.message;content.innerHTML='<section class="welcome"><div><div class="eyebrow">DISCORD MONITOR</div><h1>Your Discord radar.</h1><p id="summary">'+esc(e.message)+'</p></div></section><div class="empty"><b>Discord connection unavailable</b><p>'+esc(e.message)+'</p><small>Aktifkan tab Discord lalu tekan refresh.</small></div>';}
 }
 async function openProfile(u){
+ const request=++profileRequest;
  selected=u;page="profile";render();
  try{
   const action=await send({type:"DISPY_OPEN_USER",userId:u.id});
+  if(request!==profileRequest)return;
   if(!action?.ok)throw new Error(action?.error||"Discord tidak membuka profil target.");
   let matched=null;
   for(let attempt=0;attempt<20;attempt++){
    await new Promise(r=>setTimeout(r,250));
+   if(request!==profileRequest)return;
    const snap=await send({type:"DISPY_GET_SNAPSHOT"});
    if(String(snap?.data?.openProfile?.id||"")===String(u.id)){matched=snap.data.openProfile;break;}
   }
+  if(request!==profileRequest)return;
   if(!matched)throw new Error("Profil target belum selesai dimuat. Data profil sebelumnya tidak akan dipakai.");
-  selected={...u,...matched};merge(selected);await persist();render();
- }catch(e){console.warn("Dispy profile:",e.message);summary().textContent=e.message;}
+  selected={...u,...matched};merge(selected);await persist();if(request===profileRequest)render();
+ }catch(e){if(request===profileRequest){console.warn("Dispy profile:",e.message);if(summary())summary().textContent=e.message;}}
 }
 async function openMyProfile(){
+ const request=++profileRequest;
  page="myprofile";render();
  try{
   await send({type:"DISPY_OPEN_SELF"});
+  if(request!==profileRequest)return;
   let matched=null;
   for(let attempt=0;attempt<12;attempt++){
    await new Promise(r=>setTimeout(r,180));
+   if(request!==profileRequest)return;
    const snap=await send({type:"DISPY_GET_SNAPSHOT"});
    if(snap?.data?.openProfile?.id&&snap.data.openProfile.id===selfProfile?.id){matched=snap.data.openProfile;break;}
   }
+  if(request!==profileRequest)return;
   if(matched)selfProfile={...selfProfile,...matched};
   render();
- }catch(e){if(summary())summary().textContent=e.message;}
+ }catch(e){if(request===profileRequest&&summary())summary().textContent=e.message;}
 }
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"&&authState?.connected){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
-document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}profileRequest++;page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
  if(e.target.closest("[data-auth-connect]")){await chrome.runtime.sendMessage({type:"DISPY_OPEN_CONNECT"});return;}
@@ -119,7 +127,7 @@ content.addEventListener("click",async e=>{
  const copy=e.target.closest("[data-copy]");if(copy){await navigator.clipboard.writeText(copy.dataset.copy);copy.classList.add("copied");setTimeout(()=>copy.classList.remove("copied"),900);return;}
  const downloadButton=e.target.closest("[data-download-url]");if(downloadButton){try{await download(downloadButton.dataset.downloadUrl,downloadButton.dataset.downloadName||"dispy-media");}catch(err){summary().textContent=err.message;}return;}
  const action=e.target.closest("[data-action]")?.dataset.action;
- if(action==="back"){page="overview";selected=null;render();}
+ if(action==="back"){profileRequest++;page="overview";selected=null;render();}
  if(action==="refresh-profile")await refresh();
  if(action==="friend"&&selected){try{const r=await send({type:"DISPY_ADD_FRIEND",userId:selected.id});summary().textContent=r?.ok?"Friend request action sent to the matching Discord profile.":(r?.error||"Add Friend unavailable");}catch(err){summary().textContent=err.message;}}
 });
