@@ -109,7 +109,7 @@ async function openMyProfile(){
  }catch(e){if(summary())summary().textContent=e.message;}
 }
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"&&authState?.connected){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
-document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
  if(e.target.closest("[data-auth-connect]")){await chrome.runtime.sendMessage({type:"DISPY_OPEN_CONNECT"});return;}
