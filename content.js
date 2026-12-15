@@ -269,12 +269,13 @@
   }
   function visibleMedia(){
     const out=[],seen=new Set();
-    for(const el of document.querySelectorAll("img,video,source,[style*='background-image']")){
+    for(const el of document.querySelectorAll("img,video,source,a[href*='cdn.discordapp'],a[href*='media.discordapp'],[style*='background-image']")){
       if(!visible(el))continue;
-      const url=originalCdnUrl(mediaUrl(el));if(!url||seen.has(url))continue;
+      const url=originalCdnUrl(el.matches("a")?el.href:mediaUrl(el));if(!url||seen.has(url))continue;
       let parsed;try{parsed=new URL(url)}catch{continue}
       if(!/discordapp\.(com|net)$/.test(parsed.hostname)&&!parsed.hostname.endsWith(".discordapp.com")&&!parsed.hostname.endsWith(".discordapp.net"))continue;
-      const type=el.tagName.toLowerCase()==="video"||el.tagName.toLowerCase()==="source"?"video":/\.(gif)(\?|$)/i.test(parsed.pathname)?"gif":/\.(mp4|webm)(\?|$)/i.test(parsed.pathname)?"video":"image";
+      const ext=(parsed.pathname.match(/\.([a-z0-9]+)$/i)||[])[1]?.toLowerCase()||"";
+      const type=el.tagName.toLowerCase()==="video"||el.tagName.toLowerCase()==="source"||/^(mp4|webm|mov)$/i.test(ext)?"video":ext==="gif"?"gif":/^(pdf|zip|rar|txt|json|csv|docx?|xlsx?|pptx?|svg)$/i.test(ext)?"file":"image";
       out.push({url,type,alt:clean(el.getAttribute("alt")||el.getAttribute("aria-label")||""),filename:parsed.pathname.split("/").pop()||"discord-media"});
       seen.add(url);
     }return out;
