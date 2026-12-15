@@ -180,6 +180,8 @@
     const nameColor=colorHex(nameStyle?.color)||"";
     const bgColor=cssColors.map(colorHex).find(Boolean)||colorHex(surfaceStyle.backgroundColor)||"#202127";
     const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro/i.test(v));
+    const actionLabels=[...root.querySelectorAll("button,[role=button]")].filter(visible).map(el=>clean(el.innerText||el.getAttribute("aria-label")));
+    const friendStatus=actionLabels.some(v=>/remove friend|unfriend/i.test(v))?"Friends":actionLabels.some(v=>/accept friend request/i.test(v))?"Incoming request":actionLabels.some(v=>/pending|cancel friend request/i.test(v))?"Request pending":actionLabels.some(v=>/add friend|send friend request/i.test(v))?"Not friends":"Not exposed";
     const tagNode=first(root,['[class*="guildTag"]','[class*="serverTag"]','[class*="clanTag"]']);
     const serverTag=tagNode?{
       name:clean(tagNode.innerText||tagNode.getAttribute("aria-label")),
@@ -189,7 +191,7 @@
     return {
       id,displayName:displayName||"Unknown user",username:username||"",
       avatar,banner:bannerData.url,bannerColor,
-      status:readPresence(root),
+      status:readPresence(root),friendStatus,
       privacy:labels.some(v=>/private profile/i.test(v))?"Private":"Not exposed by Discord UI",
       nitro:nitroVisible?"Visible":"Not exposed by Discord UI",
       badges,decorations,effects,frames,nameplates,wishlist,
