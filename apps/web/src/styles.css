@@ -12,3 +12,6 @@
 .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 @media(max-width:900px){.install-video{grid-template-columns:1fr;gap:12px}}
 @media(max-width:650px){.nav-actions{gap:0}.nav-actions .button{font-size:9px;padding:9px 10px}.install-video{padding:15px;margin-top:22px}.footer-links{flex-wrap:wrap}.hero h1,.page-intro h1{overflow-wrap:anywhere}.download-layout,.privacy-inner,.docs-layout{min-width:0}.container{width:calc(100% - 32px)}}
+
+/* Explicit consent-driven OAuth action state. */
+.connect-submit{border:0;cursor:pointer;min-height:46px}.connect-submit:disabled{opacity:.42;cursor:not-allowed;transform:none;background:#59604f;color:#d6dccf}.connect-submit:not(:disabled){opacity:1;pointer-events:auto;background:var(--lime);color:#10120c}

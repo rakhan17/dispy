@@ -1,4 +1,6 @@
 (() => {
+  if (window.__DISPY_CONTENT_READY__) return;
+  window.__DISPY_CONTENT_READY__ = true;
   if (window.__DISPY_CONTENT_LOADED__) return;
   window.__DISPY_CONTENT_LOADED__ = true;
 
