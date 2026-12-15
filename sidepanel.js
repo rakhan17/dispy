@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s);
-const content=$("#content"),summary=$("#summary"),connection=$("#connection-label");
+const content=$("#content"),connection=$("#connection-label");
+const summary=()=>$("#summary");
 let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=u=>String(u?.id||u?.avatar||u?.username||"");
@@ -49,14 +50,15 @@ function serverPage(){return '<div class="section-head"><h2>Your servers</h2><sp
 function findPage(){return '<div class="section-head"><h2>Find account</h2></div><p class="note">Cari akun yang sudah ter-scan dengan username/display name, atau masukkan Discord User ID untuk membuka profil melalui Discord.</p><div class="find-box"><input id="find-query" placeholder="Username, display name, atau User ID"><button id="find-submit">Find account</button></div><div id="find-results"></div>';}
 function elementsPage(){return '<div class="section-head"><h2>Visible media</h2><span class="count">'+media.length+' ITEMS</span></div><p class="note">Mengambil gambar, GIF, video, dan media CDN yang sedang dimuat pada tab Discord aktif. File privat atau media yang belum dimuat tidak dapat diambil.</p>'+(media.length?'<div class="media-grid">'+media.map((m,i)=>'<article class="media-tile">'+(m.type==="video"?'<div class="video-placeholder">VIDEO</div>':img(m.url))+'<span>'+esc(m.alt||m.filename||m.type)+'</span><div class="tile-actions"><button data-download-url="'+esc(m.url)+'" data-download-name="dispy-'+esc(m.filename||("media-"+i))+'">↓ Download</button></div></article>').join("")+'</div>':'<div class="empty">Belum ada media CDN Discord yang terdeteksi. Buka konten atau profil yang ingin diambil.</div>');}
 function render(){
+ const hero = '<section class="welcome"><div><div class="eyebrow">DISCORD MONITOR</div><h1>Your Discord radar.</h1><p id="summary">' + esc(profileList().length+" profiles discovered · automatic scanning active") + '</p></div></section>';
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- if(page==="overview")content.innerHTML=overview();
- else if(page==="friends")content.innerHTML=friendPage();
- else if(page==="servers")content.innerHTML=serverPage();
- else if(page==="find")content.innerHTML=findPage();
- else if(page==="elements")content.innerHTML=elementsPage();
- else if(page==="myprofile")content.innerHTML=selfProfile?profileView(selfProfile,true):'<div class="empty">Profil sendiri belum terbaca. Tekan refresh setelah Discord aktif.</div>';
- else content.innerHTML=selected?profileView(selected):overview();
+ if(page==="overview")content.innerHTML=hero+overview();
+ else if(page==="friends")content.innerHTML=hero+friendPage();
+ else if(page==="servers")content.innerHTML=hero+serverPage();
+ else if(page==="find")content.innerHTML=hero+findPage();
+ else if(page==="elements")content.innerHTML=hero+elementsPage();
+ else if(page==="myprofile")content.innerHTML=hero+(selfProfile?profileView(selfProfile,true):'<div class="empty">Profil sendiri belum terbaca. Tekan refresh setelah Discord aktif.</div>');
+ else content.innerHTML=hero+(selected?profileView(selected):overview());
 }
 async function download(url,name){const r=await chrome.runtime.sendMessage({type:"DISPY_DOWNLOAD",url,filename:name});if(!r?.ok)throw new Error(r?.error||"Download failed");}
 async function refresh(){
@@ -66,8 +68,8 @@ async function refresh(){
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
   if(d.openProfile?.id){if(d.openProfile.id===selfProfile?.id)selfProfile={...(selfProfile||{}),...d.openProfile};else merge(d.openProfile);if(page==="profile")selected={...(selected||{}),...d.openProfile};}
-  await persist();summary.textContent=profileList().length+" profiles discovered · automatic scanning active";render();
- }catch(e){setConnection("Disconnected");summary.textContent=e.message;if(!content.innerHTML.includes("Discord connection"))content.innerHTML='<div class="empty"><b>Discord connection unavailable</b><p>'+esc(e.message)+'</p><small>Aktifkan tab Discord lalu tekan refresh.</small></div>';}
+  await persist();summary().textContent=profileList().length+" profiles discovered · automatic scanning active";render();
+ }catch(e){setConnection("Disconnected");summary().textContent=e.message;if(!content.innerHTML.includes("Discord connection"))content.innerHTML='<div class="empty"><b>Discord connection unavailable</b><p>'+esc(e.message)+'</p><small>Aktifkan tab Discord lalu tekan refresh.</small></div>';}
 }
 async function openProfile(u){
  selected=u;page="profile";render();
@@ -77,26 +79,26 @@ async function openProfile(u){
 async function openMyProfile(){
  page="myprofile";render();
  try{await send({type:"DISPY_OPEN_SELF"});await new Promise(r=>setTimeout(r,550));const snap=await send({type:"DISPY_GET_SNAPSHOT"});if(snap?.data?.openProfile?.id)selfProfile={...selfProfile,...snap.data.openProfile};render();}
- catch(e){summary.textContent=e.message;}
+ catch(e){summary().textContent=e.message;}
 }
-chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"){for(const u of m.users||[])merge(u);persist().then(()=>{summary.textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
+chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
  const user=e.target.closest("[data-user]");if(user){const u=discovered[user.dataset.user]||friends.find(x=>x.id===user.dataset.user);if(u)openProfile(u);return;}
  const server=e.target.closest("[data-server]");if(server){const id=server.dataset.server;const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/channels/"+id});return;}
  const copy=e.target.closest("[data-copy]");if(copy){await navigator.clipboard.writeText(copy.dataset.copy);copy.classList.add("copied");setTimeout(()=>copy.classList.remove("copied"),900);return;}
- const downloadButton=e.target.closest("[data-download-url]");if(downloadButton){try{await download(downloadButton.dataset.downloadUrl,downloadButton.dataset.downloadName||"dispy-media");}catch(err){summary.textContent=err.message;}return;}
+ const downloadButton=e.target.closest("[data-download-url]");if(downloadButton){try{await download(downloadButton.dataset.downloadUrl,downloadButton.dataset.downloadName||"dispy-media");}catch(err){summary().textContent=err.message;}return;}
  const action=e.target.closest("[data-action]")?.dataset.action;
  if(action==="back"){page="overview";selected=null;render();}
  if(action==="refresh-profile")await refresh();
- if(action==="friend"&&selected){try{const r=await send({type:"DISPY_ADD_FRIEND"});summary.textContent=r?.ok?"Friend request action sent to Discord.":(r?.error||"Add Friend unavailable");}catch(err){summary.textContent=err.message;}}
+ if(action==="friend"&&selected){try{const r=await send({type:"DISPY_ADD_FRIEND"});summary().textContent=r?.ok?"Friend request action sent to Discord.":(r?.error||"Add Friend unavailable");}catch(err){summary().textContent=err.message;}}
 });
 content.addEventListener("input",e=>{
  if(e.target.id==="search"){clearTimeout(searchTimer);const q=e.target.value.toLowerCase().trim();searchTimer=setTimeout(()=>{const box=content.querySelector(".user-grid");if(box)box.innerHTML=profileList().filter(u=>(u.displayName||"").toLowerCase().includes(q)||(u.username||"").toLowerCase().includes(q)).map(userCard).join("");},100);}
  if(e.target.id==="find-query"){const q=e.target.value.toLowerCase().trim();const results=profileList().filter(u=>(u.displayName||"").toLowerCase().includes(q)||(u.username||"").toLowerCase().includes(q));const target=$("#find-results");if(target)target.innerHTML=results.length?'<div class="user-grid">'+results.map(userCard).join("")+'</div>':'<p class="empty-inline">Tidak ada hasil di akun yang sudah ter-scan.</p>';}
 });
 content.addEventListener("click",async e=>{
- if(e.target.id==="find-submit"){const q=$("#find-query")?.value.trim()||"";if(/^\d{17,20}$/.test(q)){const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/users/"+q});}else{const hit=profileList().find(u=>(u.username||"").toLowerCase()===q.replace(/^@/,"").toLowerCase()||(u.displayName||"").toLowerCase()===q.toLowerCase());if(hit)openProfile(hit);else summary.textContent="Username belum ditemukan. Find username hanya dapat mencari akun yang sudah ter-scan.";}}
+ if(e.target.id==="find-submit"){const q=$("#find-query")?.value.trim()||"";if(/^\d{17,20}$/.test(q)){const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/users/"+q});}else{const hit=profileList().find(u=>(u.username||"").toLowerCase()===q.replace(/^@/,"").toLowerCase()||(u.displayName||"").toLowerCase()===q.toLowerCase());if(hit)openProfile(hit);else summary().textContent="Username belum ditemukan. Find username hanya dapat mencari akun yang sudah ter-scan.";}}
 });
 (async()=>{await load();await refresh();})();
