@@ -124,6 +124,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "DISPY_GET_ACTIVE_SNAPSHOT") {
+    (async () => {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        const tab = tabs.find(item => {
+          try { return item?.url && DISCORD_TABS.has(new URL(item.url).hostname); } catch { return false; }
+        });
+        if (!tab?.id) throw new Error("Buka Discord di tab aktif, lalu buka server, member list, atau profil yang ingin dipindai.");
+        let snapshot;
+        try {
+          snapshot = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_GET_SNAPSHOT" });
+        } catch {
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+          await new Promise(resolve => setTimeout(resolve, 350));
+          snapshot = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_GET_SNAPSHOT" });
+        }
+        if (!snapshot?.ok) throw new Error(snapshot?.error || "Tidak dapat membaca halaman Discord aktif.");
+        sendResponse({ ok: true, tabId: tab.id, data: snapshot.data });
+      } catch (error) {
+        sendResponse({ ok: false, error: error.message || "Gagal memindai tab Discord aktif." });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "DISPY_CONNECT") {
     (async () => {
       try {

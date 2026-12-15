@@ -72,7 +72,7 @@ async function download(url,name){const r=await chrome.runtime.sendMessage({type
 async function refresh(){
  try{
   const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}
-  await connect();const r=await send({type:"DISPY_GET_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
+  await connect();const r=await chrome.runtime.sendMessage({type:"DISPY_GET_ACTIVE_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
   const d=r.data||{};for(const u of d.users||[])merge(u);
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
