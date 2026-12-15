@@ -1,5 +1,27 @@
 const DISCORD_TABS = new Set(["discord.com", "canary.discord.com", "ptb.discord.com"]);
-const CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+const CDN_HOSTS = new Set([
+  "cdn.discordapp.com","media.discordapp.net","cdn.discordapp.net",
+  "media.discordapp.com","images-ext-1.discordapp.net","images-ext-2.discordapp.net"
+]);
+const MIME_EXTENSIONS = {
+  "image/avif":".avif","image/webp":".webp","image/png":".png","image/jpeg":".jpg",
+  "image/gif":".gif","image/svg+xml":".svg","image/apng":".apng",
+  "video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov",
+  "audio/mpeg":".mp3","audio/ogg":".ogg","audio/wav":".wav","audio/mp4":".m4a",
+  "application/pdf":".pdf","application/zip":".zip","application/json":".json",
+  "text/plain":".txt","text/csv":".csv"
+};
+function extensionFromResponse(response,url){
+  const disposition=response?.headers?.get("content-disposition")||"";
+  const filename=(disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i)||[]).slice(1).find(Boolean);
+  if(filename){const decoded=decodeURIComponent(filename);const ext=decoded.match(/\.[a-z0-9]{1,10}$/i)?.[0];if(ext)return ext;}
+  const mime=(response?.headers?.get("content-type")||"").split(";")[0].trim().toLowerCase();
+  if(MIME_EXTENSIONS[mime])return MIME_EXTENSIONS[mime];
+  const parsed=new URL(url);
+  const queryFormat=parsed.searchParams.get("format")||parsed.searchParams.get("extension")||"";
+  if(/^(avif|webp|png|jpe?g|gif|apng|svg|mp4|webm|mov|mp3|ogg|wav|m4a|pdf|zip|json|txt|csv)$/i.test(queryFormat))return "."+queryFormat.toLowerCase().replace("jpeg","jpg");
+  return (parsed.pathname.match(/\.(avif|webp|png|jpe?g|gif|apng|mp4|webm|mov|m4v|mp3|ogg|wav|m4a|flac|svg|pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|psd|ai|exe|dmg|apk)$/i)||[])[0]||".bin";
+}
 
 async function getDiscordTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -47,10 +69,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (url.protocol !== "https:" || !CDN_HOSTS.has(url.hostname) || !url.pathname.startsWith("/")) {
           throw new Error("Sumber unduhan bukan Discord CDN yang valid.");
         }
-        const rawName = String(message.filename || "dispy-media").replace(/[\\/:*?"<>|]/g, "_");
-        const pathName = url.pathname.split("/").pop() || "";
-        const extension = (pathName.match(/\.(avif|webp|png|jpe?g|gif|mp4|webm|mov|m4v|mp3|ogg|wav|m4a|flac|svg|pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|psd|ai|exe|dmg|apk)$/i) || [])[0] || ".bin";
-        const filename = /\.[a-z0-9]{2,5}$/i.test(rawName) ? rawName : rawName + extension;
+        const parsedUrl=new URL(url.href);
+        let response=null;
+        try{response=await fetch(parsedUrl.href,{method:"HEAD",credentials:"omit",cache:"no-store"});}catch{}
+        const ext=extensionFromResponse(response,parsedUrl.href);
+        const cleanName=value=>String(value||"").replace(/[\\/:*?"<>|]/g,"_").replace(/[. ]+$/,"").slice(0,100);
+        const queryFilename=parsedUrl.searchParams.get("filename")||parsedUrl.searchParams.get("name")||"";
+        const disposition=response?.headers?.get("content-disposition")||"";
+        const headerFilename=(disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i)||[]).slice(1).find(Boolean)||"";
+        let rawName=cleanName(queryFilename||headerFilename||message.filename||"dispy-media");
+        try{rawName=decodeURIComponent(rawName);}catch{}
+        const filename=/\.[a-z0-9]{1,10}$/i.test(rawName)?rawName:rawName+ext;
         const id = await chrome.downloads.download({
           url: url.href,
           filename: filename.slice(0, 120),
