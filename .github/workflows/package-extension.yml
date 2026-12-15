@@ -46,7 +46,7 @@ jobs:
           node --check content.js
           node --check sidepanel.js
 
-      - name: Create extension-only ZIP
+      - name: Lint unpacked extension\n        run: npx --yes web-ext lint --source-dir .\n\n      - name: Create extension-only ZIP
         shell: bash
         run: |
           set -euo pipefail
