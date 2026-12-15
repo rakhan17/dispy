@@ -5,7 +5,8 @@ Dispy is a focused workspace for exploring Discord profiles, friends, servers an
 ## Repository structure
 
 - `apps/web` — React + Vite website deployed to Vercel.
-- Root extension files — Chrome Manifest V3 browser extension. Keep these files separate from the website build.
+- Root extension files — Chrome Manifest V3 browser extension.
+- `.github/workflows/package-extension.yml` — builds an extension-only ZIP for tagged releases.
 
 ## Website development
 
@@ -20,7 +21,25 @@ Build the website:
 npm run build
 ```
 
-Vercel uses the root `vercel.json` configuration and publishes `apps/web/dist`.
+Vercel publishes `apps/web/dist` using the root `vercel.json` configuration.
+
+## Browser extension
+
+The extension lives in the repository root. The website build does not bundle extension source files.
+
+### Install from a release
+
+1. Download `dispy-extension.zip` from the [latest GitHub release](https://github.com/rakhan17/dispy/releases/latest).
+2. Extract the ZIP archive.
+3. Open `chrome://extensions` or `edge://extensions`.
+4. Enable Developer mode.
+5. Select **Load unpacked** and choose the extracted folder containing `manifest.json`.
+
+The release ZIP is assembled from an explicit allowlist of extension files. It excludes the website, Vercel configuration, and development workspace files.
+
+### Create a release package
+
+Push a version tag beginning with `v` (for example, `v2.2.1`). GitHub Actions creates `dispy-extension.zip` and attaches it to that GitHub Release. You can also run the workflow manually to create a downloadable Actions artifact.
 
 ## Website routes
 
@@ -32,10 +51,10 @@ Vercel uses the root `vercel.json` configuration and publishes `apps/web/dist`.
 - `/terms` — Terms of Service
 - `/privacy` — Privacy Policy
 
-## Extension
+## Authentication status
 
-The Chrome extension remains in the repository root. The website build does not bundle extension source files into its output.
+Discord OAuth callback, secure server-side sessions, and server-side consent recording are not implemented yet. The login action remains disabled until the backend is configured. No Discord Client Secret or other secret is needed to build the website or package the extension.
 
-## Important
+## Project status
 
-The website UI and routes are the first foundation phase. Discord OAuth callback, secure server-side sessions, consent recording and production authentication require a separate backend phase. No Discord Client Secret or other secret is required to build the website.
+Dispy is an independent project and is not affiliated with Discord. Features depend on information Discord exposes in supported views; the extension does not promise access to hidden or private data.
