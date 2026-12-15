@@ -29,7 +29,7 @@ The extension lives in the repository root. The website build does not bundle ex
 
 ### Install from a release
 
-1. Download `dispy-extension.zip` from the [latest GitHub release](https://github.com/rakhan17/dispy/releases/latest).
+1. Download `dispy-extension.zip` from the [latest GitHub release](https://github.com/rakhan17/dispy/releases/tag/nightly).
 2. Extract the ZIP archive.
 3. Open `chrome://extensions` or `edge://extensions`.
 4. Enable Developer mode.
@@ -44,12 +44,12 @@ Push a version tag beginning with `v` (for example, `v2.2.1`). GitHub Actions cr
 ## Website routes
 
 - `/` — Product landing page
-- `/login` — Discord connection introduction
+- `/connect` — Discord connection introduction
 - `/docs` — Getting started and feature documentation
 - `/download` — Extension download and installation
 - `/support` — Support and issue reporting
-- `/terms` — Terms of Service
-- `/privacy` — Privacy Policy
+- `/terms-of-service` — Terms of Service
+- `/privacy-policy` — Privacy Policy
 
 ## Authentication status
 

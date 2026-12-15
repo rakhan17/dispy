@@ -16,24 +16,14 @@
       const url = el.currentSrc || el.src || el.getAttribute("src");
       if (url) return safeUrl(url);
     }
+    if (el.matches?.("video") && el.poster) return safeUrl(el.poster);
     const bg = getComputedStyle(el).backgroundImage || "";
-    const match = bg.match(/url\(["']?(.*?)["']?\)/);
-    return match ? safeUrl(match[1]) : "";
+    const match = bg.match(/url\((?:"([^"]+)"|'([^']+)'|([^)]*))\)/);
+    return match ? safeUrl((match[1] || match[2] || match[3] || "").trim()) : "";
   };
-  const originalCdnUrl = value => {
-    const url = safeUrl(value);
-    if (!url) return "";
-    try {
-      const parsed = new URL(url);
-      if (/discordapp\.(com|net)$/.test(parsed.hostname) || parsed.hostname.endsWith(".discordapp.com") || parsed.hostname.endsWith(".discordapp.net")) {
-        const hash = parsed.pathname.split("/").pop() || "";
-        if (/\/avatars\/|\/banners\//.test(parsed.pathname) && /^a_/.test(hash) && !/\.gif$/i.test(hash)) parsed.pathname = parsed.pathname.replace(/\.(webp|png|jpe?g)$/i, ".gif");
-        parsed.searchParams.set("size", "4096");
-        return parsed.href;
-      }
-    } catch {}
-    return url;
-  };
+  // Keep the CDN URL byte-for-byte equivalent in path and query. Discord may
+  // serve animated assets as GIF, WebP, or another negotiated format.
+  const originalCdnUrl = value => safeUrl(value);
   const idFromAvatar = url => (String(url || "").match(/\/avatars\/(\d+)\//) || [])[1] || "";
   const first = (root, selectors) => {
     for (const selector of selectors) {
@@ -175,7 +165,8 @@
     const bannerStyle=bannerData.element?getComputedStyle(bannerData.element):null;
     const vars=["--profile-gradient-primary","--profile-gradient-secondary","--profile-gradient-overlay","--profile-gradient-button"];
     const cssColors=vars.map(v=>surfaceStyle.getPropertyValue(v).trim()).filter(Boolean);
-    const bannerColor=colorHex(bannerStyle?.backgroundColor)||cssColors.map(colorHex).find(Boolean)||styleColor(surface)||"#202127";
+    const bannerColor=colorHex(bannerStyle?.backgroundColor)||cssColors.map(colorHex).find(Boolean)||"";
+
     const nameEl=first(root,['[class*="displayName"]','[class*="nameTag"]']);
     const nameStyle=nameEl?getComputedStyle(nameEl):null;
     const labels=labelsIn(root);
@@ -188,7 +179,7 @@
     const bio=readText(root,['[class*="userBio"]','[class*="aboutMe"]','[class*="bio"]'],1200);
     const customStatus=readText(root,['[class*="customStatus"]','[class*="custom-status"]'],240);
     const nameColor=colorHex(nameStyle?.color)||"";
-    const bgColor=cssColors.map(colorHex).find(Boolean)||colorHex(surfaceStyle.backgroundColor)||"#202127";
+    const bgColor=cssColors.map(colorHex).find(Boolean)||colorHex(surfaceStyle.backgroundColor)||"";
     const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro/i.test(v));
     const actionLabels=[...root.querySelectorAll("button,[role=button]")].filter(visible).map(el=>clean(el.innerText||el.getAttribute("aria-label")));
     const friendStatus=actionLabels.some(v=>/remove friend|unfriend/i.test(v))?"Friends":actionLabels.some(v=>/accept friend request/i.test(v))?"Incoming request":actionLabels.some(v=>/pending|cancel friend request/i.test(v))?"Request pending":actionLabels.some(v=>/add friend|send friend request/i.test(v))?"Not friends":"Not exposed";
@@ -222,7 +213,8 @@
     if(!panel)return null;
     const avatar=avatarUrl(panel),id=idFromAvatar(avatar);
     if(!id)return null;
-    const accountName=readText(panel,['[class*="nameTag"]','[class*="title"]'],100);
+    const nameNode=first(panel,['[class*="nameTag"] [class*="username"]','[class*="nameTag"] [class*="title"]','[class*="nameTag"]']);
+    const accountName=clean(nameNode?.getAttribute("aria-label")||nameNode?.innerText||nameNode?.textContent).split("\n")[0].slice(0,70);
     return {id,avatar,displayName:accountName||"My account",username:"",source:"self-account-panel",updatedAt:Date.now()};
   }
   function visibleUsers(){
@@ -239,8 +231,11 @@
         const text=clean(node.innerText);
         if(count===1&&text&&text.length<150)break;
       }
-      const raw=clean(node.innerText).split("\n").filter(Boolean);
-      const name=raw.find(v=>v.length<70&&!/^(online|offline|idle|do not disturb)$/i.test(v))||"Unknown user";
+      const raw=String(node.innerText||"").split("\n").map(clean).filter(Boolean);
+      const name=raw.find(v=>v.length<55&&!/^@/.test(v)&&!/^\d{17,20}$/.test(v)&&
+        !/^(online|offline|idle|do not disturb|invisible|server tag|playing|watching|listening|streaming)$/i.test(v)&&
+        !/\b(\d{1,2}:\d{2}\s*(am|pm)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(v)&&
+        !/discord\.gg|https?:\/\/|\/help|\b(in voice|roblox|server tag)\b/i.test(v))||"Unknown user";
       const status=readPresence(node);
       const user={id,avatar,displayName:name,username:"",status,source:"auto-discovery",updatedAt:Date.now()};
       if(!/^\d{17,20}$/.test(name)&&name!=="Unknown user"&&!/\/help|discord\.gg|https?:\/\//i.test(name))result.push(user);
@@ -268,25 +263,43 @@
   }
   function visibleServers(){
     const out=[],seen=new Set();
-    for(const el of document.querySelectorAll('[data-list-item-id*="guildsnav"],[class*="listItem"] img,[class*="guildIcon"]')){
+    const nodes=document.querySelectorAll('[data-list-item-id*="guildsnav"],a[href*="/channels/"] [class*="guildIcon"],a[href*="/channels/"] img');
+    for(const el of nodes){
       if(!visible(el))continue;
-      const link=el.closest('a[href*="/channels/"]'),url=link?.getAttribute("href")||"";
+      const link=el.matches("a")?el:el.closest('a[href*="/channels/"]');
+      const url=link?.getAttribute("href")||"";
       const id=(url.match(/\/channels\/(\d+)/)||[])[1]||el.closest("[data-list-item-id]")?.getAttribute("data-list-item-id")?.match(/guildsnav___(\d+)/)?.[1]||"";
       if(!id||seen.has(id))continue;
-      const image=mediaUrl(el),name=clean(el.getAttribute("aria-label")||el.getAttribute("title")||el.parentElement?.getAttribute("aria-label")||"");
+      const button=el.matches("a")?el:(el.closest("button")||link);
+      const image=mediaUrl(el)||mediaUrl(button?.querySelector("img"));
+      const name=clean(button?.getAttribute("aria-label")||button?.getAttribute("title")||el.getAttribute("aria-label")||el.getAttribute("alt")||"");
       out.push({id,name:name||"Server",icon:image,source:"visible-server-list"});seen.add(id);
     }return out;
   }
   function visibleMedia(){
+    const selector=[
+      "img","video","video source","audio source","a[href*='cdn.discordapp']",
+      "a[href*='media.discordapp']","[style*='background-image']",
+      "[data-attachment-id] a","[class*='attachment'] a[href]"
+    ].join(",");
     const out=[],seen=new Set();
-    for(const el of document.querySelectorAll("img,video,source,a[href*='cdn.discordapp'],a[href*='media.discordapp'],[style*='background-image']")){
+    for(const el of document.querySelectorAll(selector)){
       if(!visible(el))continue;
-      const url=originalCdnUrl(el.matches("a")?el.href:mediaUrl(el));if(!url||seen.has(url))continue;
+      const raw=el.matches("a")?el.href:mediaUrl(el);
+      const url=originalCdnUrl(raw);if(!url||seen.has(url))continue;
       let parsed;try{parsed=new URL(url)}catch{continue}
       if(!/discordapp\.(com|net)$/.test(parsed.hostname)&&!parsed.hostname.endsWith(".discordapp.com")&&!parsed.hostname.endsWith(".discordapp.net"))continue;
       const ext=(parsed.pathname.match(/\.([a-z0-9]+)$/i)||[])[1]?.toLowerCase()||"";
-      const type=el.tagName.toLowerCase()==="video"||el.tagName.toLowerCase()==="source"||/^(mp4|webm|mov)$/i.test(ext)?"video":ext==="gif"?"gif":/^(pdf|zip|rar|txt|json|csv|docx?|xlsx?|pptx?|svg)$/i.test(ext)?"file":"image";
-      out.push({url,type,alt:clean(el.getAttribute("alt")||el.getAttribute("aria-label")||""),filename:parsed.pathname.split("/").pop()||"discord-media"});
+      const mime=clean(el.getAttribute("type")||el.getAttribute("data-mime-type")||"").toLowerCase();
+      const tag=el.tagName.toLowerCase();
+      const isVideo=tag==="video"||tag==="source"&&/^video\//.test(mime)||/^(mp4|webm|mov|m4v)$/i.test(ext);
+      const isAudio=tag==="audio"||tag==="source"&&/^audio\//.test(mime)||/^(mp3|ogg|wav|m4a|flac)$/i.test(ext);
+      const isGif=ext==="gif"||/format=gif/i.test(url)||el.getAttribute("data-animated")==="true";
+      const isFile=/^(pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|svg|psd|ai|exe|dmg|apk)$/i.test(ext)||/application\//.test(mime);
+      const type=isVideo?"video":isAudio?"audio":isGif?"gif":isFile?"file":"image";
+      const filename=decodeURIComponent(parsed.pathname.split("/").pop()||"discord-media");
+      const alt=clean(el.getAttribute("alt")||el.getAttribute("aria-label")||el.getAttribute("download")||el.closest("[data-attachment-id]")?.innerText||"");
+      out.push({url,type,alt,filename,mime:mime||"",extension:ext||""});
       seen.add(url);
     }return out;
   }

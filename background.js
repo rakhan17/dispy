@@ -49,7 +49,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         const rawName = String(message.filename || "dispy-media").replace(/[\\/:*?"<>|]/g, "_");
         const pathName = url.pathname.split("/").pop() || "";
-        const extension = (pathName.match(/\.(avif|webp|png|jpe?g|gif|mp4|webm|mov|svg|pdf|zip|rar|txt|json|csv|docx?|xlsx?|pptx?)$/i) || [])[0] || ".bin";
+        const extension = (pathName.match(/\.(avif|webp|png|jpe?g|gif|mp4|webm|mov|m4v|mp3|ogg|wav|m4a|flac|svg|pdf|zip|rar|7z|txt|json|csv|docx?|xlsx?|pptx?|psd|ai|exe|dmg|apk)$/i) || [])[0] || ".bin";
         const filename = /\.[a-z0-9]{2,5}$/i.test(rawName) ? rawName : rawName + extension;
         const id = await chrome.downloads.download({
           url: url.href,
