@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Dispy",
   "short_name": "Dispy",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Discord profile discovery and monitoring dashboard.",
   "permissions": [
     "activeTab",
@@ -10,7 +10,8 @@
     "scripting",
     "downloads",
     "sidePanel",
-    "storage"
+    "storage",
+    "clipboardWrite"
   ],
   "host_permissions": [
     "https://discord.com/*",
