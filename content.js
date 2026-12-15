@@ -25,7 +25,7 @@
     if (!url) return "";
     try {
       const parsed = new URL(url);
-      if (/discordapp\.(com|net)$/.test(parsed.hostname) || parsed.hostname.endsWith(".discordapp.com")) {
+      if (/discordapp\.(com|net)$/.test(parsed.hostname) || parsed.hostname.endsWith(".discordapp.com") || parsed.hostname.endsWith(".discordapp.net")) {
         parsed.searchParams.set("size", "4096");
         return parsed.href;
       }
@@ -215,10 +215,11 @@
   }
   function visibleUsers(){
     const result=[],seen=new Set();
+    const ownId=readSelfPanel()?.id||"";
     for(const img of document.querySelectorAll('img[src*="/avatars/"]')){
       if(!visible(img))continue;
       const avatar=originalCdnUrl(img.currentSrc||img.src),id=idFromAvatar(avatar);
-      if(!id||seen.has(id))continue;
+      if(!id||id===ownId||seen.has(id))continue;
       let node=img;
       for(let i=0;i<8&&node.parentElement;i++){
         node=node.parentElement;
@@ -237,8 +238,8 @@
   }
   function visibleFriends(){
     const candidates=[...document.querySelectorAll('[class*="peopleList"],[class*="friendsTable"],[aria-label*="Friends"]')].filter(visible);
-    const root=candidates[0]||document;
-    return visibleUsersFrom(root);
+    if(!candidates.length)return [];
+    return visibleUsersFrom(candidates[0]);
   }
   function visibleUsersFrom(root){
     const out=[],seen=new Set();
@@ -270,7 +271,7 @@
       if(!visible(el))continue;
       const url=originalCdnUrl(mediaUrl(el));if(!url||seen.has(url))continue;
       let parsed;try{parsed=new URL(url)}catch{continue}
-      if(!/discordapp\.(com|net)$/.test(parsed.hostname)&&!parsed.hostname.endsWith(".discordapp.com"))continue;
+      if(!/discordapp\.(com|net)$/.test(parsed.hostname)&&!parsed.hostname.endsWith(".discordapp.com")&&!parsed.hostname.endsWith(".discordapp.net"))continue;
       const type=el.tagName.toLowerCase()==="video"||el.tagName.toLowerCase()==="source"?"video":/\.(gif)(\?|$)/i.test(parsed.pathname)?"gif":/\.(mp4|webm)(\?|$)/i.test(parsed.pathname)?"video":"image";
       out.push({url,type,alt:clean(el.getAttribute("alt")||el.getAttribute("aria-label")||""),filename:parsed.pathname.split("/").pop()||"discord-media"});
       seen.add(url);
