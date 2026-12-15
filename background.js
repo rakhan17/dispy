@@ -47,7 +47,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!CDN_HOSTS.has(url.hostname) || !url.pathname.startsWith("/")) {
           throw new Error("Sumber unduhan bukan Discord CDN yang valid.");
         }
-        const filename = String(message.filename || "dispy-media").replace(/[\\/:*?"<>|]/g, "_");
+        const rawName = String(message.filename || "dispy-media").replace(/[\\/:*?"<>|]/g, "_");
+        const pathName = url.pathname.split("/").pop() || "";
+        const extension = (pathName.match(/\.(avif|webp|png|jpe?g|gif|mp4|webm|svg)$/i) || [])[0] || ".bin";
+        const filename = /\.[a-z0-9]{2,5}$/i.test(rawName) ? rawName : rawName + extension;
         const id = await chrome.downloads.download({
           url: url.href,
           filename: filename.slice(0, 120),
