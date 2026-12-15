@@ -69,7 +69,7 @@ async function refresh(){
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
   if(d.openProfile?.id){if(d.openProfile.id===selfProfile?.id)selfProfile={...(selfProfile||{}),...d.openProfile};else merge(d.openProfile);if(page==="profile")selected={...(selected||{}),...d.openProfile};}
   await persist();summary().textContent=profileList().length+" profiles discovered · automatic scanning active";render();
- }catch(e){setConnection("Disconnected");summary().textContent=e.message;if(!content.innerHTML.includes("Discord connection"))content.innerHTML='<div class="empty"><b>Discord connection unavailable</b><p>'+esc(e.message)+'</p><small>Aktifkan tab Discord lalu tekan refresh.</small></div>';}
+ }catch(e){setConnection("Disconnected");if(summary())summary().textContent=e.message;content.innerHTML='<section class="welcome"><div><div class="eyebrow">DISCORD MONITOR</div><h1>Your Discord radar.</h1><p id="summary">'+esc(e.message)+'</p></div></section><div class="empty"><b>Discord connection unavailable</b><p>'+esc(e.message)+'</p><small>Aktifkan tab Discord lalu tekan refresh.</small></div>';}
 }
 async function openProfile(u){
  selected=u;page="profile";render();
@@ -79,7 +79,7 @@ async function openProfile(u){
 async function openMyProfile(){
  page="myprofile";render();
  try{await send({type:"DISPY_OPEN_SELF"});await new Promise(r=>setTimeout(r,550));const snap=await send({type:"DISPY_GET_SNAPSHOT"});if(snap?.data?.openProfile?.id)selfProfile={...selfProfile,...snap.data.openProfile};render();}
- catch(e){summary().textContent=e.message;}
+ catch(e){if(summary())summary().textContent=e.message;}
 }
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
