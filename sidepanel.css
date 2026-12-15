@@ -27,3 +27,9 @@ footer{height:36px;flex:none;border-top:1px solid var(--line);padding:0 16px;dis
 .game-card{min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--text);text-align:left}
 .game-card b{font-size:11px;overflow-wrap:anywhere}
 .game-art{width:100%;aspect-ratio:1.4;object-fit:cover;border-radius:7px;background:#22262d}
+
+.auth-gate{margin:28px auto;max-width:560px;padding:34px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#141715,#0d0f0e);text-align:center}
+.auth-gate-mark{width:54px;height:54px;margin:0 auto 18px;display:grid;place-items:center;border-radius:16px;background:#c8ff4d;color:#10120c;font-size:28px;font-weight:900}
+.auth-gate h2{margin:12px 0;font-size:25px}.auth-gate p{color:var(--muted);line-height:1.65}.auth-gate small{display:block;margin-top:18px;color:var(--muted);line-height:1.5}
+.primary-action,.secondary-action{width:100%;margin-top:12px;padding:13px 16px;border-radius:12px;border:1px solid #c8ff4d;background:#c8ff4d;color:#10120c;font-weight:800;cursor:pointer}
+.secondary-action{background:transparent;border-color:var(--line);color:var(--text)}.button.disabled,.button[aria-disabled=true]{opacity:.45;pointer-events:none}
