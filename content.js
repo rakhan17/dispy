@@ -93,6 +93,14 @@
     const m = value.match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/i);
     if (m) return "#"+[m[1],m[2],m[3]].map(v=>Math.max(0,Math.min(255,Math.round(+v))).toString(16).padStart(2,"0")).join("").toUpperCase();
     if (/^#[0-9a-f]{3,8}$/i.test(value)) return value.toUpperCase();
+    const probe=document.createElement("span");
+    probe.style.color=value;
+    if(probe.style.color){
+      document.documentElement.appendChild(probe);
+      const normalized=getComputedStyle(probe).color;
+      probe.remove();
+      if(normalized&&normalized!==value)return colorHex(normalized);
+    }
     return "";
   }
   function styleColor(el) {
