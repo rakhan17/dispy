@@ -78,8 +78,8 @@ async function openProfile(u){
   const action=await send({type:"DISPY_OPEN_USER",userId:u.id});
   if(!action?.ok)throw new Error(action?.error||"Discord tidak membuka profil target.");
   let matched=null;
-  for(let attempt=0;attempt<12;attempt++){
-   await new Promise(r=>setTimeout(r,180));
+  for(let attempt=0;attempt<20;attempt++){
+   await new Promise(r=>setTimeout(r,250));
    const snap=await send({type:"DISPY_GET_SNAPSHOT"});
    if(String(snap?.data?.openProfile?.id||"")===String(u.id)){matched=snap.data.openProfile;break;}
   }
@@ -106,7 +106,7 @@ document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
  const user=e.target.closest("[data-user]");if(user){const u=discovered[user.dataset.user]||friends.find(x=>x.id===user.dataset.user);if(u)openProfile(u);return;}
- const server=e.target.closest("[data-server]");if(server){const id=server.dataset.server;const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/channels/"+id});return;}
+ const server=e.target.closest("[data-server]");if(server){const id=server.dataset.server;const item=servers.find(s=>String(s.id)===String(id));const tab=await connect();const destination=item?.channelId?"https://discord.com/channels/"+id+"/"+item.channelId:"https://discord.com/channels/"+id;await chrome.tabs.update(tab,{url:destination});return;}
  const copy=e.target.closest("[data-copy]");if(copy){await navigator.clipboard.writeText(copy.dataset.copy);copy.classList.add("copied");setTimeout(()=>copy.classList.remove("copied"),900);return;}
  const downloadButton=e.target.closest("[data-download-url]");if(downloadButton){try{await download(downloadButton.dataset.downloadUrl,downloadButton.dataset.downloadName||"dispy-media");}catch(err){summary().textContent=err.message;}return;}
  const action=e.target.closest("[data-action]")?.dataset.action;

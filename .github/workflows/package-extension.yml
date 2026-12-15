@@ -36,7 +36,15 @@ jobs:
           for file in "${required[@]}"; do
             test -s "$file" || { echo "::error::Missing extension file: $file"; exit 1; }
           done
-          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('manifest.json','utf8')); for (const f of [m.background?.service_worker,m.side_panel?.default_path,...(m.content_scripts||[]).flatMap(x=>x.js||[]),...Object.values(m.icons||{}).map(x=>x)]) if(f && !fs.existsSync(f)) throw new Error('Manifest references missing file: '+f);"
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('manifest.json','utf8')); for (const f of [m.background?.service_worker,m.side_panel?.default_path,...(m.content_scripts||[]).flatMap(x=>x.js||[]),...Object.values(m.icons||{}).map(x=>x)]) if(f && !fs.existsSync(f)) throw new Error('Manifest references missing file: '+f); if(!m.permissions?.includes('downloads')) throw new Error('Missing downloads permission'); if(m.manifest_version!==3) throw new Error('Expected Manifest V3');"
+
+      - name: Validate JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check background.js
+          node --check content.js
+          node --check sidepanel.js
 
       - name: Create extension-only ZIP
         shell: bash

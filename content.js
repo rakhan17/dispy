@@ -309,12 +309,14 @@
       if(!visible(el))continue;
       const link=el.matches("a")?el:el.closest('a[href*="/channels/"]');
       const url=link?.getAttribute("href")||"";
-      const id=(url.match(/\/channels\/(\d+)/)||[])[1]||el.closest("[data-list-item-id]")?.getAttribute("data-list-item-id")?.match(/guildsnav___(\d+)/)?.[1]||"";
+      const route=url.match(/\/channels\/(\d+)(?:\/(\d+))?/);
+      const id=route?.[1]||el.closest("[data-list-item-id]")?.getAttribute("data-list-item-id")?.match(/guildsnav___(\d+)/)?.[1]||"";
+      const channelId=route?.[2]||"";
       if(!id||seen.has(id))continue;
       const button=el.matches("a")?el:(el.closest("button")||link);
       const image=mediaUrl(el)||mediaUrl(button?.querySelector("img"));
       const name=clean(button?.getAttribute("aria-label")||button?.getAttribute("title")||el.getAttribute("aria-label")||el.getAttribute("alt")||"");
-      out.push({id,name:name||"Server",icon:image,source:"visible-server-list"});seen.add(id);
+      out.push({id,channelId,name:name||"Server",icon:image,source:"visible-server-list"});seen.add(id);
     }return out;
   }
   function visibleMedia(){
