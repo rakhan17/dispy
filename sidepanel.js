@@ -92,7 +92,7 @@ content.addEventListener("click",async e=>{
  const action=e.target.closest("[data-action]")?.dataset.action;
  if(action==="back"){page="overview";selected=null;render();}
  if(action==="refresh-profile")await refresh();
- if(action==="friend"&&selected){try{const r=await send({type:"DISPY_ADD_FRIEND"});summary().textContent=r?.ok?"Friend request action sent to Discord.":(r?.error||"Add Friend unavailable");}catch(err){summary().textContent=err.message;}}
+ if(action==="friend"&&selected){try{const r=await send({type:"DISPY_ADD_FRIEND",userId:selected.id});summary().textContent=r?.ok?"Friend request action sent to the matching Discord profile.":(r?.error||"Add Friend unavailable");}catch(err){summary().textContent=err.message;}}
 });
 content.addEventListener("input",e=>{
  if(e.target.id==="search"){clearTimeout(searchTimer);const q=e.target.value.toLowerCase().trim();searchTimer=setTimeout(()=>{const box=content.querySelector(".user-grid");if(box)box.innerHTML=profileList().filter(u=>(u.displayName||"").toLowerCase().includes(q)||(u.username||"").toLowerCase().includes(q)).map(userCard).join("");},100);}

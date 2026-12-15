@@ -44,7 +44,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const url = new URL(message.url);
-        if (!CDN_HOSTS.has(url.hostname) || !url.pathname.startsWith("/")) {
+        if (url.protocol !== "https:" || !CDN_HOSTS.has(url.hostname) || !url.pathname.startsWith("/")) {
           throw new Error("Sumber unduhan bukan Discord CDN yang valid.");
         }
         const rawName = String(message.filename || "dispy-media").replace(/[\\/:*?"<>|]/g, "_");

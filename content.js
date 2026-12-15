@@ -317,8 +317,15 @@
         const clickable=target?.closest('button,[role="button"],[class*="clickable"]');
         if(clickable){clickable.click();reply({ok:true});}else reply({ok:false,error:"Profil tidak sedang tampil di DOM Discord. Buka user dari Discord terlebih dahulu."});
       }else if(message.type==="DISPY_ADD_FRIEND"){
-        const button=[...document.querySelectorAll("button,[role=button]")].find(el=>visible(el)&&/^(add friend|send friend request)$/i.test(clean(el.innerText||el.getAttribute("aria-label"))));
-        if(button){button.click();reply({ok:true});}else reply({ok:false,error:"Tombol Add Friend tidak tersedia pada profil ini."});
+        const root=getProfileRoot();
+        const current=readProfile(root,"opened-profile");
+        if(!root||!current?.id||String(current.id)!==String(message.userId||"")){
+          reply({ok:false,error:"Profil target tidak cocok. Buka profil pengguna yang benar di Discord, lalu coba lagi."});
+        }else{
+          const button=[...root.querySelectorAll("button,[role=button]")].find(el=>visible(el)&&/^(add friend|send friend request)$/i.test(clean(el.innerText||el.getAttribute("aria-label"))));
+          if(button){button.click();reply({ok:true});}
+          else reply({ok:false,error:"Tombol Add Friend tidak tersedia pada profil target ini."});
+        }
       }else if(message.type==="DISPY_OPEN_SELF"){
         const panel=document.querySelector('[class*="panels"]');
         const button=panel?.querySelector('button,[role="button"],[class*="avatar"]');
