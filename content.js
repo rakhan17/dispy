@@ -211,7 +211,7 @@
     const vars=["--profile-gradient-primary","--profile-gradient-secondary","--profile-gradient-overlay","--profile-gradient-button"];
     const cssColors=vars.map(v=>surfaceStyle.getPropertyValue(v).trim()).filter(Boolean);
     const bannerColor=colorHex(bannerStyle?.backgroundColor)||cssColors.map(colorHex).find(Boolean)||"";
-    const nameEl=first(root,['[class*="displayName"]','[class*="nameTag"]']);
+    const nameEl=first(root,['[class*="nameAndDecorators"] [class*="username"]','[class*="displayName"]']);
     const nameStyle=nameEl?getComputedStyle(nameEl):null;
     const labels=labelsIn(root);
     const badges=assetList(root,"badges"),decorations=assetList(root,"decorations");
@@ -260,6 +260,31 @@
     const accountName=clean(nameNode?.getAttribute("aria-label")||nameNode?.innerText||nameNode?.textContent).split("\n")[0].slice(0,70);
     return {id,avatar,displayName:accountName||"My account",username:"",source:"self-account-panel",updatedAt:Date.now()};
   }
+  function identityName(card) {
+    const direct = first(card, [
+      '[class*="nameAndDecorators"] [class*="username"]',
+      '[class*="memberName"]',
+      '[class*="username"]',
+      '[class*="displayName"]'
+    ]);
+    let value = clean(direct?.getAttribute("aria-label") || direct?.innerText || direct?.textContent || "");
+    if (!value) {
+      const lines = String(card?.innerText || "").split("\n").map(clean).filter(Boolean);
+      value = lines.find(line => line.length > 0 && line.length < 90) || "";
+    }
+    value = value
+      .replace(/\s*server tag\s*:.*/i, "")
+      .replace(/\s*[|•]\s*(use\s+\/\w+|in voice|playing|watching|listening|streaming).*$/i, "")
+      .replace(/\s+in voice\b.*$/i, "")
+      .replace(/\s*[—–-]\s*\d{1,2}:\d{2}\s*(am|pm)?.*$/i, "")
+      .replace(/\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday),?\s+\w+\s+\d{1,2},?\s+\d{4}.*$/i, "")
+      .trim();
+    if (value.startsWith("@")) value = value.slice(1).trim();
+    if (/^(online|offline|idle|do not disturb|invisible|playing|watching|listening|streaming)$/i.test(value)) return "";
+    if (/discord\.gg|https?:\/\/|^\d{17,20}$|\/help/i.test(value)) return "";
+    if (value.length > 70) value = value.split(/\s+(?:server tag|in voice|playing|watching|listening|streaming)\b/i)[0].trim();
+    return value.length <= 70 ? value : "";
+  }
   function visibleUsers(){
     const result=[],seen=new Set();
     const ownId=readSelfPanel()?.id||"";
@@ -274,11 +299,7 @@
         const text=clean(node.innerText);
         if(count===1&&text&&text.length<150)break;
       }
-      const raw=String(node.innerText||"").split("\n").map(clean).filter(Boolean);
-      const name=raw.find(v=>v.length<55&&!/^@/.test(v)&&!/^\d{17,20}$/.test(v)&&
-        !/^(online|offline|idle|do not disturb|invisible|server tag|playing|watching|listening|streaming)$/i.test(v)&&
-        !/\b(\d{1,2}:\d{2}\s*(am|pm)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(v)&&
-        !/discord\.gg|https?:\/\/|\/help|\b(in voice|roblox|server tag)\b/i.test(v))||"Unknown user";
+      const name=identityName(node)||"Unknown user";
       const status=readPresence(node);
       const user={id,avatar,displayName:name,username:"",status,source:"auto-discovery",updatedAt:Date.now()};
       if(!/^\d{17,20}$/.test(name)&&name!=="Unknown user"&&!/\/help|discord\.gg|https?:\/\//i.test(name))result.push(user);
@@ -298,8 +319,7 @@
       const avatar=originalCdnUrl(img.currentSrc||img.src),id=idFromAvatar(avatar);
       if(!id||seen.has(id))continue;
       let card=img;for(let i=0;i<7&&card.parentElement;i++){card=card.parentElement;if(card.querySelectorAll('img[src*="/avatars/"]').length===1&&clean(card.innerText).length<180)break;}
-      const lines=clean(card.innerText).split("\n").filter(Boolean);
-      const displayName=lines.find(v=>v.length<70&&!/^(online|offline|idle|do not disturb)$/i.test(v)&&!/^\d{17,20}$/.test(v))||"Unknown user";
+      const displayName=identityName(card)||"Unknown user";
       if(displayName!=="Unknown user")out.push({id,avatar,displayName,username:"",status:readPresence(card),source:"friend-list"});
       seen.add(id);
     }return out;
