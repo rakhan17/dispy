@@ -26,6 +26,8 @@
     try {
       const parsed = new URL(url);
       if (/discordapp\.(com|net)$/.test(parsed.hostname) || parsed.hostname.endsWith(".discordapp.com") || parsed.hostname.endsWith(".discordapp.net")) {
+        const hash = parsed.pathname.split("/").pop() || "";
+        if (/\/avatars\/|\/banners\//.test(parsed.pathname) && /^a_/.test(hash) && !/\.gif$/i.test(hash)) parsed.pathname = parsed.pathname.replace(/\.(webp|png|jpe?g)$/i, ".gif");
         parsed.searchParams.set("size", "4096");
         return parsed.href;
       }
