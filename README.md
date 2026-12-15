@@ -25,6 +25,8 @@ Vercel publishes `apps/web/dist` using the root `vercel.json` configuration.
 
 ## Browser extension
 
+[![Download Dispy Extension](https://img.shields.io/badge/Download-Dispy%20Extension-c8ff4d?style=for-the-badge&logo=googlechrome&logoColor=10120c)](https://github.com/rakhan17/dispy/releases/download/nightly/dispy-extension.zip)
+
 The extension lives in the repository root. The website build does not bundle extension source files.
 
 ### Install from a release
@@ -53,7 +55,7 @@ Push a version tag beginning with `v` (for example, `v2.2.1`). GitHub Actions cr
 
 ## Authentication status
 
-Discord OAuth callback, secure server-side sessions, and server-side consent recording are not implemented yet. The login action remains disabled until the backend is configured. No Discord Client Secret or other secret is needed to build the website or package the extension.
+Discord OAuth callback, secure server-side sessions, and server-side consent recording are not implemented yet. The Connect with Discord action remains disabled until the secure server-side OAuth callback and session handling are implemented. No Discord Client Secret or other secret is needed to build the website or package the extension.
 
 ## Project status
 
