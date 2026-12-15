@@ -53,9 +53,20 @@ Push a version tag beginning with `v` (for example, `v2.2.1`). GitHub Actions cr
 - `/terms-of-service` — Terms of Service
 - `/privacy-policy` — Privacy Policy
 
-## Authentication status
+## Discord account connection
 
-Discord OAuth callback, secure server-side sessions, and server-side consent recording are not implemented yet. The Connect with Discord action remains disabled until the secure server-side OAuth callback and session handling are implemented. No Discord Client Secret or other secret is needed to build the website or package the extension.
+A Discord account connection is required before the extension can be used. No bot, server invitation, or bot permission is required.
+
+The website uses Discord OAuth2 with the `identify` scope only. The callback exchanges the authorization code server-side, reads the account identity, and creates a signed, HttpOnly session cookie. The extension reads that cookie through Chrome's cookies API and verifies it with the Dispy session endpoint before enabling its features. The Discord access token is not stored.
+
+Configure these Vercel environment variables to activate OAuth:
+
+- `DISCORD_CLIENT_ID` — Discord application ID (the current public ID is used as a code fallback).
+- `DISCORD_CLIENT_SECRET` — server-side only. Never put this in the extension or GitHub source.
+- `DISPY_SESSION_SECRET` — random secret of at least 32 characters used to sign Dispy sessions.
+- `DISCORD_REDIRECT_URI` — `https://dispycord.vercel.app/api/auth/discord/callback`, matching the Discord Developer Portal redirect URL.
+
+Until the two secrets are configured in Vercel, OAuth intentionally fails closed and the extension remains locked. Bot connection is not part of Dispy.
 
 ## Project status
 
