@@ -1,0 +1,45 @@
+name: Package browser extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Create extension-only ZIP
+        run: |
+          mkdir -p dist
+          zip -j dist/dispy-extension.zip \
+            manifest.json \
+            background.js \
+            content.js \
+            sidepanel.html \
+            sidepanel.css \
+            sidepanel.js \
+            icon128.png \
+            EXTENSION-README.txt
+          unzip -l dist/dispy-extension.zip
+
+      - name: Upload ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/dispy-extension.zip
+
+      - name: Store workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dispy-extension
+          path: dist/dispy-extension.zip
+          if-no-files-found: error
