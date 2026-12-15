@@ -40,14 +40,53 @@ async function getDispySession() {
   }
 }
 
+async function waitForTabComplete(tabId, timeoutMs = 30000) {
+  const current = await chrome.tabs.get(tabId).catch(() => null);
+  if (!current) throw new Error("Tab scanner Discord sudah ditutup.");
+  if (current.status === "complete") return current;
+  return new Promise((resolve, reject) => {
+    const finish = (error, tab) => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      if (error) reject(error);
+      else resolve(tab);
+    };
+    const timer = setTimeout(() => finish(new Error("Discord membutuhkan waktu terlalu lama untuk dimuat.")), timeoutMs);
+    const onUpdated = (id, info, tab) => {
+      if (id === tabId && info.status === "complete") finish(null, tab);
+    };
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+}
+
 async function getDiscordTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id || !tab.url) return null;
-  try {
-    return DISCORD_TABS.has(new URL(tab.url).hostname) ? tab : null;
-  } catch {
-    return null;
+  const stored = await chrome.storage.session.get("dispyScannerTabId").catch(() => ({}));
+  const existingId = stored?.dispyScannerTabId;
+  if (existingId) {
+    const existing = await chrome.tabs.get(existingId).catch(() => null);
+    if (existing?.id && existing.url) {
+      try {
+        if (DISCORD_TABS.has(new URL(existing.url).hostname)) return existing;
+      } catch {}
+    }
   }
+
+  const tabs = await chrome.tabs.query({});
+  const source = tabs.find(tab => {
+    if (!tab?.url) return false;
+    try { return DISCORD_TABS.has(new URL(tab.url).hostname); } catch { return false; }
+  });
+  const sourceUrl = source?.url && source.url.startsWith("https://") ? source.url : "https://discord.com/app";
+  const scanner = await chrome.tabs.create({ url: sourceUrl, active: false });
+  await chrome.storage.session.set({ dispyScannerTabId: scanner.id });
+  return await waitForTabComplete(scanner.id);
+}
+
+async function stopDiscordScanner() {
+  const stored = await chrome.storage.session.get("dispyScannerTabId").catch(() => ({}));
+  const tabId = stored?.dispyScannerTabId;
+  if (tabId) await chrome.tabs.remove(tabId).catch(() => {});
+  await chrome.storage.session.remove("dispyScannerTabId").catch(() => {});
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -62,6 +101,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "DISPY_AUTH_STATUS") {
     getDispySession().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "DISPY_SCANNER_STOP") {
+    stopDiscordScanner().then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
     return true;
   }
 
