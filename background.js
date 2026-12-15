@@ -40,53 +40,29 @@ async function getDispySession() {
   }
 }
 
-async function waitForTabComplete(tabId, timeoutMs = 30000) {
-  const current = await chrome.tabs.get(tabId).catch(() => null);
-  if (!current) throw new Error("Tab scanner Discord sudah ditutup.");
-  if (current.status === "complete") return current;
-  return new Promise((resolve, reject) => {
-    const finish = (error, tab) => {
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(onUpdated);
-      if (error) reject(error);
-      else resolve(tab);
-    };
-    const timer = setTimeout(() => finish(new Error("Discord membutuhkan waktu terlalu lama untuk dimuat.")), timeoutMs);
-    const onUpdated = (id, info, tab) => {
-      if (id === tabId && info.status === "complete") finish(null, tab);
-    };
-    chrome.tabs.onUpdated.addListener(onUpdated);
+async function getActiveDiscordTab() {
+  const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const tab = tabs.find(item => {
+    try { return item?.url && DISCORD_TABS.has(new URL(item.url).hostname); } catch { return false; }
   });
+  if (!tab?.id) throw new Error("Buka Discord di tab aktif terlebih dahulu.");
+  return tab;
 }
 
-async function getDiscordTab() {
-  const stored = await chrome.storage.session.get("dispyScannerTabId").catch(() => ({}));
-  const existingId = stored?.dispyScannerTabId;
-  if (existingId) {
-    const existing = await chrome.tabs.get(existingId).catch(() => null);
-    if (existing?.id && existing.url) {
-      try {
-        if (DISCORD_TABS.has(new URL(existing.url).hostname)) return existing;
-      } catch {}
-    }
+async function ensureContentScript(tabId) {
+  try {
+    const ping = await chrome.tabs.sendMessage(tabId, { type: "DISPY_PING" });
+    if (ping?.ok) return;
+  } catch {}
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    try {
+      const ping = await chrome.tabs.sendMessage(tabId, { type: "DISPY_PING" });
+      if (ping?.ok) return;
+    } catch {}
   }
-
-  const tabs = await chrome.tabs.query({});
-  const source = tabs.find(tab => {
-    if (!tab?.url) return false;
-    try { return DISCORD_TABS.has(new URL(tab.url).hostname); } catch { return false; }
-  });
-  const sourceUrl = source?.url && source.url.startsWith("https://") ? source.url : "https://discord.com/app";
-  const scanner = await chrome.tabs.create({ url: sourceUrl, active: false });
-  await chrome.storage.session.set({ dispyScannerTabId: scanner.id });
-  return await waitForTabComplete(scanner.id);
-}
-
-async function stopDiscordScanner() {
-  const stored = await chrome.storage.session.get("dispyScannerTabId").catch(() => ({}));
-  const tabId = stored?.dispyScannerTabId;
-  if (tabId) await chrome.tabs.remove(tabId).catch(() => {});
-  await chrome.storage.session.remove("dispyScannerTabId").catch(() => {});
+  throw new Error("Dispy content script belum aktif. Muat ulang tab Discord lalu coba lagi.");
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -96,26 +72,11 @@ chrome.runtime.onStartup.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
 
-let sidepanelClients = 0;
-chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== "dispy-sidepanel") return;
-  sidepanelClients += 1;
-  port.onDisconnect.addListener(() => {
-    sidepanelClients = Math.max(0, sidepanelClients - 1);
-    if (sidepanelClients === 0) stopDiscordScanner().catch(() => {});
-  });
-});
-
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== "string") return;
 
   if (message.type === "DISPY_AUTH_STATUS") {
     getDispySession().then(sendResponse);
-    return true;
-  }
-
-  if (message.type === "DISPY_SCANNER_STOP") {
-    stopDiscordScanner().then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
     return true;
   }
 
@@ -127,21 +88,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "DISPY_GET_ACTIVE_SNAPSHOT") {
     (async () => {
       try {
-        const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-        const tab = tabs.find(item => {
-          try { return item?.url && DISCORD_TABS.has(new URL(item.url).hostname); } catch { return false; }
-        });
-        if (!tab?.id) throw new Error("Buka Discord di tab aktif, lalu buka server, member list, atau profil yang ingin dipindai.");
-        let snapshot;
-        try {
-          snapshot = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_GET_SNAPSHOT" });
-        } catch {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-          await new Promise(resolve => setTimeout(resolve, 350));
-          snapshot = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_GET_SNAPSHOT" });
-        }
+        const auth = await getDispySession();
+        if (!auth.connected) throw new Error(auth.error || "Hubungkan akun Discord melalui website Dispy.");
+        const tab = await getActiveDiscordTab();
+        await ensureContentScript(tab.id);
+        const snapshot = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_GET_SNAPSHOT" });
         if (!snapshot?.ok) throw new Error(snapshot?.error || "Tidak dapat membaca halaman Discord aktif.");
-        sendResponse({ ok: true, tabId: tab.id, data: snapshot.data });
+        const data = snapshot.data || {};
+        const stored = await chrome.storage.local.get(["dispyDiscovered", "dispyFriends", "dispyServers"]);
+        const discovered = stored.dispyDiscovered || {};
+        for (const user of data.users || []) {
+          if (!user?.id) continue;
+          discovered[user.id] = { ...(discovered[user.id] || {}), ...user, lastSeen: Date.now() };
+        }
+        await chrome.storage.local.set({
+          dispyDiscovered: discovered,
+          dispyFriends: data.friends || stored.dispyFriends || [],
+          dispyServers: data.servers || stored.dispyServers || []
+        });
+        sendResponse({ ok: true, tabId: tab.id, data });
       } catch (error) {
         sendResponse({ ok: false, error: error.message || "Gagal memindai tab Discord aktif." });
       }
@@ -149,20 +114,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "DISPY_DISCOVERED_USERS") {
+    (async () => {
+      try {
+        const auth = await getDispySession();
+        if (!auth.connected) return;
+        const stored = await chrome.storage.local.get("dispyDiscovered");
+        const discovered = stored.dispyDiscovered || {};
+        const now = Date.now();
+        for (const user of message.users || []) {
+          if (!user?.id) continue;
+          discovered[user.id] = { ...(discovered[user.id] || {}), ...user, lastSeen: now };
+        }
+        await chrome.storage.local.set({ dispyDiscovered: discovered });
+        chrome.runtime.sendMessage({ type: "DISPY_SCAN_UPDATE", users: message.users || [], count: Object.keys(discovered).length }).catch(() => {});
+      } catch (error) { console.warn("Dispy discovery persistence:", error); }
+    })();
+    return false;
+  }
+
   if (message.type === "DISPY_CONNECT") {
     (async () => {
       try {
         const auth = await getDispySession();
-        if (!auth.connected) throw new Error("Hubungkan akun Discord melalui website Dispy terlebih dahulu.");
-        const tab = await getDiscordTab();
-        if (!tab) throw new Error("Buka tab Discord terlebih dahulu, lalu buka Dispy dari tab tersebut.");
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ["content.js"]
-        });
-        const check = await chrome.tabs.sendMessage(tab.id, { type: "DISPY_PING" });
-        if (!check?.ok) throw new Error("Script Dispy belum merespons. Muat ulang tab Discord lalu coba lagi.");
-        sendResponse({ ok: true, tabId: tab.id, url: tab.url });
+        if (!auth.connected) throw new Error(auth.error || "Hubungkan akun Discord melalui website Dispy terlebih dahulu.");
+        const tab = await getActiveDiscordTab();
+        await ensureContentScript(tab.id);
+        sendResponse({ ok: true, tabId: tab.id, url: tab.url, user: auth.user });
       } catch (error) {
         sendResponse({ ok: false, error: error.message || "Gagal menghubungkan ke Discord." });
       }
