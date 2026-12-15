@@ -1,13 +1,19 @@
 const $=s=>document.querySelector(s);
 const content=$("#content"),connection=$("#connection-label");
 const summary=()=>$("#summary");
-let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer;
+let page="overview",selected=null,activeTabId=null,discovered={},friends=[],servers=[],media=[],selfProfile=null,searchTimer,authState=null;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=u=>String(u?.id||u?.avatar||u?.username||"");
 function setConnection(value){connection.classList.toggle("connected",value==="Connected");connection.innerHTML="<i></i> "+esc(value);}
+async function checkAuth(){const result=await chrome.runtime.sendMessage({type:"DISPY_AUTH_STATUS"});authState=result?.connected?result:null;return authState;}
+function renderAuthGate(message){
+ setConnection("Not connected");
+ content.innerHTML='<section class="welcome"><div><div class="eyebrow">DISPY ACCOUNT</div><h1>One connection.<br>Everything unlocked.</h1><p>Hubungkan akun Discord melalui website Dispy untuk membuka seluruh fitur ekstensi.</p></div></section><section class="auth-gate"><div class="auth-gate-mark">d.</div><span class="eyebrow">ACCOUNT REQUIRED</span><h2>Connect Discord to Dispy</h2><p>'+esc(message||"Ekstensi hanya dapat digunakan setelah akun Discord berhasil dihubungkan ke Dispy.")+'</p><button class="primary-action" data-auth-connect>Connect Discord <span>↗</span></button><button class="secondary-action" data-auth-refresh>I've connected. Check again</button><small>Bot tidak diperlukan. Koneksi akun dilakukan melalui Discord OAuth2 di website Dispy.</small></section>';
+}
 const img=(url,cls="asset-image")=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="" loading="lazy">':"";
 const hexValue=v=>{const m=String(v||"").match(/#[0-9a-f]{3,8}/i);return m?m[0].toUpperCase():"";};
 async function connect(){
+ const auth=await checkAuth();if(!auth?.connected){renderAuthGate();throw new Error("Hubungkan akun Discord melalui website Dispy terlebih dahulu.");}
  const r=await chrome.runtime.sendMessage({type:"DISPY_CONNECT"});
  if(!r?.ok)throw new Error(r?.error||"Tidak bisa terhubung ke Discord.");
  activeTabId=r.tabId;setConnection("Connected");return r.tabId;
@@ -64,6 +70,7 @@ function render(){
 async function download(url,name){const r=await chrome.runtime.sendMessage({type:"DISPY_DOWNLOAD",url,filename:name});if(!r?.ok)throw new Error(r?.error||"Download failed");}
 async function refresh(){
  try{
+  const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}
   await connect();const r=await send({type:"DISPY_GET_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
   const d=r.data||{};for(const u of d.users||[])merge(u);
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
@@ -101,10 +108,12 @@ async function openMyProfile(){
   render();
  }catch(e){if(summary())summary().textContent=e.message;}
 }
-chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
+chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"&&authState?.connected){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
+ if(e.target.closest("[data-auth-connect]")){await chrome.runtime.sendMessage({type:"DISPY_OPEN_CONNECT"});return;}
+ if(e.target.closest("[data-auth-refresh]")){const auth=await checkAuth();if(auth?.connected){await load();await refresh();}else renderAuthGate(auth?.error);return;}
  const user=e.target.closest("[data-user]");if(user){const u=discovered[user.dataset.user]||friends.find(x=>x.id===user.dataset.user);if(u)openProfile(u);return;}
  const server=e.target.closest("[data-server]");if(server){const id=server.dataset.server;const item=servers.find(s=>String(s.id)===String(id));const tab=await connect();const destination=item?.channelId?"https://discord.com/channels/"+id+"/"+item.channelId:"https://discord.com/channels/"+id;await chrome.tabs.update(tab,{url:destination});return;}
  const copy=e.target.closest("[data-copy]");if(copy){await navigator.clipboard.writeText(copy.dataset.copy);copy.classList.add("copied");setTimeout(()=>copy.classList.remove("copied"),900);return;}
@@ -121,4 +130,4 @@ content.addEventListener("input",e=>{
 content.addEventListener("click",async e=>{
  if(e.target.id==="find-submit"){const q=$("#find-query")?.value.trim()||"";if(/^\d{17,20}$/.test(q)){const tab=activeTabId||await connect();chrome.tabs.update(tab,{url:"https://discord.com/users/"+q});}else{const hit=profileList().find(u=>(u.username||"").toLowerCase()===q.replace(/^@/,"").toLowerCase()||(u.displayName||"").toLowerCase()===q.toLowerCase());if(hit)openProfile(hit);else summary().textContent="Username belum ditemukan. Find username hanya dapat mencari akun yang sudah ter-scan.";}}
 });
-(async()=>{await load();await refresh();})();
+(async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}await load();await refresh();})();
