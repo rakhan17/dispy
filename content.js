@@ -64,19 +64,35 @@
     return "Unknown";
   }
   function getProfileRoot() {
-    const candidates = [...document.querySelectorAll(
+    const candidates=[...document.querySelectorAll(
       '[role="dialog"],[class*="userPopout"],[class*="userProfile"],[class*="profilePanel"],[class*="profileModal"]'
     )].filter(visible);
-    return candidates.sort((a,b) => b.querySelectorAll("img").length-a.querySelectorAll("img").length)[0] || null;
+    const scored=candidates.map(el=>{
+      const avatar=avatarUrl(el);
+      const hasIdentity=!!el.querySelector('[class*="nameTag"],[class*="displayName"],[class*="username"]');
+      const hasProfileSurface=!!el.querySelector('[class*="banner"],[class*="profileBadges"],[class*="userBio"],[class*="aboutMe"]');
+      const hasActions=!!el.querySelector('button,[role="button"]');
+      return {el,score:(avatar?5:0)+(hasIdentity?4:0)+(hasProfileSurface?3:0)+(hasActions?1:0)+Math.min(el.querySelectorAll("img").length,8)*.15};
+    }).filter(x=>x.score>=5);
+    scored.sort((a,b)=>b.score-a.score);
+    return scored[0]?.el||null;
   }
   function getBanner(root) {
-    const direct = first(root, [
-      'img[src*="/banners/"]','[class*="banner"] img',
-      '[class*="banner"] video','[class*="banner"]'
-    ]);
-    if (!direct) return {url:"",element:null};
-    const url = mediaUrl(direct) || originalCdnUrl(direct.querySelector?.("img")?.currentSrc || "");
-    return {url:originalCdnUrl(url),element:direct};
+    const selectors=[
+      'img[src*="/banners/"]','img[src*="banners/"]','[class*="banner"] img',
+      '[class*="banner"] video','[class*="banner"] [style*="background-image"]',
+      '[class*="banner"]'
+    ];
+    for(const selector of selectors){
+      for(const el of root.querySelectorAll(selector)){
+        if(!visible(el))continue;
+        const url=mediaUrl(el)||mediaUrl(el.querySelector?.("img,video"));
+        if(url)return {url:originalCdnUrl(url),element:el};
+        const style=getComputedStyle(el);
+        if(style.backgroundColor&&style.backgroundColor!=="transparent"||style.backgroundImage&&style.backgroundImage!=="none")return {url:"",element:el};
+      }
+    }
+    return {url:"",element:null};
   }
   function colorHex(value) {
     if (!value || value === "transparent") return "";
@@ -102,117 +118,135 @@
     return first(root,['[class*="userProfileInner"]','[class*="userPopoutOuter"]','[class*="userProfile"]','[class*="profilePanel"]']) || root;
   }
   function assetList(root, kind) {
-    const selectors = {
-      badges: '[class*="badgeList"] img,[class*="profileBadges"] img,[class*="badgeIcon"],[aria-label*="badge" i] img',
-      decorations: '[class*="avatarDecoration"] img,[class*="avatarDecoration"]',
-      effects: '[class*="profileEffect"] img,[class*="profileEffect"]',
-      frames: '[class*="avatarFrame"] img,[class*="avatarFrame"]',
-      nameplates: '[class*="nameplate"] img,[class*="nameplate"]',
-      wishlist: '[class*="wishlist"] img,[class*="Wishlist"] img'
+    const selectors={
+      badges:'[class*="badgeList"] img,[class*="profileBadges"] img,[class*="badgeIcon"],[class*="badgeList"] [aria-label],[class*="profileBadges"] [aria-label]',
+      decorations:'[class*="avatarDecoration"] img,[class*="avatarDecoration"]',
+      effects:'[class*="profileEffect"] img,[class*="profileEffect"]',
+      frames:'[class*="avatarFrame"] img,[class*="avatarFrame"]',
+      nameplates:'[class*="nameplate"] img,[class*="nameplate"]',
+      wishlist:'[class*="wishlist"] img,[class*="Wishlist"] img,[class*="wishList"] img'
     };
-    const result=[], seen=new Set();
-    for (const el of root.querySelectorAll(selectors[kind])) {
-      if (!visible(el)) continue;
-      const url=originalCdnUrl(mediaUrl(el) || mediaUrl(el.querySelector?.("img")));
-      if (!url || /\/avatars\/\d+\//.test(url)) continue;
+    const result=[],seen=new Set();
+    for(const el of root.querySelectorAll(selectors[kind])){
+      if(!visible(el))continue;
+      const mediaNode=el.matches("img,video")?el:el.querySelector("img,video")||el;
+      const url=originalCdnUrl(mediaUrl(mediaNode));
       const label=clean(el.getAttribute("aria-label")||el.getAttribute("alt")||el.getAttribute("title")||
+        mediaNode.getAttribute?.("alt")||mediaNode.getAttribute?.("title")||
         el.parentElement?.getAttribute("aria-label")||el.parentElement?.getAttribute("title"));
-      const parent=el.closest('[class*="avatarDecoration"],[class*="profileEffect"],[class*="avatarFrame"],[class*="nameplate"]')||el;
-      const group=kind==="decorations" ? parent : el;
-      const groupUrls=kind==="decorations" ? urlsIn(group).filter(u=>!u.includes("/avatars/")) : [url];
-      const uniqueUrls=[...new Set(groupUrls.length?groupUrls:[url])];
-      const key=uniqueUrls.sort().join("|");
-      if(seen.has(key)) continue;
-      seen.add(key);
-      result.push({name:label||({badges:"Badge",decorations:"Avatar decoration",effects:"Profile effect",frames:"Avatar frame",nameplates:"Nameplate",wishlist:"Wishlist item"}[kind]),url:uniqueUrls[0],urls:uniqueUrls,kind});
+      if(kind!=="badges"&&(!url||/\/avatars\/\d+\//.test(url)))continue;
+      const group=kind==="decorations"?el.closest('[class*="avatarDecoration"]')||el:el;
+      const groupUrls=kind==="decorations"?urlsIn(group).filter(u=>!u.includes("/avatars/")):[url].filter(Boolean);
+      const uniqueUrls=[...new Set(groupUrls)];
+      const identity=(kind==="badges"?label.toLowerCase()+"|":"")+uniqueUrls.sort().join("|");
+      if(!identity.replace(/[|]/g,""))continue;
+      if(seen.has(identity))continue;
+      seen.add(identity);
+      result.push({name:label||({badges:"Badge",decorations:"Avatar decoration",effects:"Profile effect",frames:"Avatar frame",nameplates:"Nameplate",wishlist:"Wishlist item"}[kind]),url:uniqueUrls[0]||"",urls:uniqueUrls,kind});
     }
     return result;
   }
   function readActivities(root) {
-    const nodes=[...root.querySelectorAll('[class*="activityUserPopout"],[class*="activityPanel"],[class*="activity"]')].filter(visible);
+    const selectors='[class*="activityUserPopout"],[class*="activityPanel"],[class*="userProfileActivity"],[class*="activityContainer"],[class*="activityCard"]';
+    const nodes=[...root.querySelectorAll(selectors)].filter(visible);
     const out=[],seen=new Set();
     for(const el of nodes){
-      const name=readText(el,['[class*="name"]','[class*="header"]','[class*="title"]'],100);
-      const details=readText(el,['[class*="details"]'],180);
-      const state=readText(el,['[class*="state"]'],180);
-      const type=clean(el.getAttribute("aria-label")||"");
+      const text=clean(el.innerText||el.textContent);
+      if(!text||text.length>700)continue;
+      const name=readText(el,['[class*="name"]','[class*="header"]','[class*="title"]','[class*="applicationName"]'],100);
+      const details=readText(el,['[class*="details"]','[class*="detailsText"]'],180);
+      const state=readText(el,['[class*="state"]','[class*="stateText"]'],180);
+      const typeNode=el.querySelector('[class*="activityType"],[aria-label*="Playing"],[aria-label*="Listening"],[aria-label*="Watching"],[aria-label*="Streaming"]');
+      const type=clean(typeNode?.getAttribute("aria-label")||typeNode?.textContent||el.getAttribute("aria-label")||"");
       const image=originalCdnUrl(mediaUrl(el.querySelector("img,[class*='assets']")));
-      if(!name&&!details&&!state) continue;
-      const key=[name,details,state].join("|");if(seen.has(key))continue;seen.add(key);
-      out.push({type:type||"Activity",name:name||type||"Activity",details,state,image});
+      if(!name&&!details&&!state)continue;
+      const identity=[name,details,state,type].join("|");if(seen.has(identity))continue;seen.add(identity);
+      out.push({type:type||"Activity",name:name||"Activity",details,state,image});
     }
     return out.slice(0,12);
   }
+  function readGameCollection(root){
+    const groups=[
+      {key:"favorites",label:"Favorite games",selectors:'[class*="favoriteGames"],[class*="favoritesSection"]'},
+      {key:"liked",label:"Games I like",selectors:'[class*="gamesILike"],[class*="likedGames"]'},
+      {key:"rotation",label:"Games in rotation",selectors:'[class*="gamesInRotation"],[class*="rotationGames"]'},
+      {key:"wishlist",label:"Want to play",selectors:'[class*="wantToPlay"],[class*="gamesWishlist"]'}
+    ];
+    const result=[];
+    for(const group of groups){
+      for(const section of root.querySelectorAll(group.selectors)){
+        if(!visible(section))continue;
+        const games=[],seen=new Set();
+        for(const img of section.querySelectorAll("img")){
+          if(!visible(img))continue;
+          const url=originalCdnUrl(img.currentSrc||img.src);
+          const card=img.closest('[class*="game"],[class*="item"],[class*="card"]')||img.parentElement;
+          const name=clean(img.getAttribute("alt")||img.getAttribute("title")||card?.getAttribute("aria-label")||card?.innerText);
+          if(!name&&!url)continue;
+          const key=(name||"").toLowerCase()+"|"+url;if(seen.has(key))continue;seen.add(key);
+          games.push({name:name||"Game",image:url});
+        }
+        if(games.length)result.push({key:group.key,label:group.label,games});
+      }
+    }
+    return result;
+  }
   function readProfile(root, source) {
-    if(!root) return null;
+    if(!root)return null;
     const avatar=avatarUrl(root),id=idFromAvatar(avatar);
     const displayName=readText(root,[
-      '[class*="nameTag"] [class*="displayName"]',
-      '[class*="userProfile"] [class*="displayName"]',
-      '[class*="nameAndDecorators"] [class*="username"]',
-      '[class*="profile"] [class*="displayName"]'
+      '[class*="nameTag"] [class*="displayName"]','[class*="userProfile"] [class*="displayName"]',
+      '[class*="nameAndDecorators"] [class*="username"]','[class*="profile"] [class*="displayName"]'
     ],80);
     const username=readText(root,[
-      '[class*="nameTag"] [class*="username"]',
-      '[class*="userProfile"] [class*="username"]',
+      '[class*="nameTag"] [class*="username"]','[class*="userProfile"] [class*="username"]',
       '[class*="userTag"]'
     ],80);
     if(!id&&!displayName&&!username)return null;
-
     const bannerData=getBanner(root);
-    const surface=findProfileSurface(root);
-    const surfaceStyle=getComputedStyle(surface);
+    const surface=findProfileSurface(root),surfaceStyle=getComputedStyle(surface);
     const bannerStyle=bannerData.element?getComputedStyle(bannerData.element):null;
     const vars=["--profile-gradient-primary","--profile-gradient-secondary","--profile-gradient-overlay","--profile-gradient-button"];
     const cssColors=vars.map(v=>surfaceStyle.getPropertyValue(v).trim()).filter(Boolean);
     const bannerColor=colorHex(bannerStyle?.backgroundColor)||cssColors.map(colorHex).find(Boolean)||"";
-
     const nameEl=first(root,['[class*="displayName"]','[class*="nameTag"]']);
     const nameStyle=nameEl?getComputedStyle(nameEl):null;
     const labels=labelsIn(root);
-    const badges=assetList(root,"badges");
-    const decorations=assetList(root,"decorations");
-    const effects=assetList(root,"effects");
-    const frames=assetList(root,"frames");
-    const nameplates=assetList(root,"nameplates");
-    const wishlist=assetList(root,"wishlist");
+    const badges=assetList(root,"badges"),decorations=assetList(root,"decorations");
+    const effects=assetList(root,"effects"),frames=assetList(root,"frames");
+    const nameplates=assetList(root,"nameplates"),wishlist=assetList(root,"wishlist");
     const bio=readText(root,['[class*="userBio"]','[class*="aboutMe"]','[class*="bio"]'],1200);
-    const customStatus=readText(root,['[class*="customStatus"]','[class*="custom-status"]'],240);
+    const info=readText(root,['[class*="customStatus"]','[class*="custom-status"]','[class*="statusText"]'],240);
     const nameColor=colorHex(nameStyle?.color)||"";
     const bgColor=cssColors.map(colorHex).find(Boolean)||colorHex(surfaceStyle.backgroundColor)||"";
     const fontFamily=clean(nameStyle?.fontFamily||"");
     const isDefaultFont=/^["']?gg sans["']?\s*,\s*["']?noto sans["']?/i.test(fontFamily);
     const customFont=isDefaultFont?"":fontFamily.split(",")[0].replace(/^["']|["']$/g,"");
     const nameClasses=String(nameEl?.className?.baseVal||nameEl?.className||"").toLowerCase();
-    const effectLabel=clean(nameEl?.getAttribute("data-text-variant")||nameEl?.getAttribute("aria-label")||"");
+    const effectLabel=clean(nameEl?.getAttribute("data-text-variant")||"");
     const knownEffects=["solid","gradient","neon","pop","gummy","prism","toon"];
-    const nameEffect=knownEffects.find(v=>effectLabel.toLowerCase().includes(v)||nameClasses.includes(v))||effectLabel;
-    const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro|subscriber since/i.test(v))||!!root.querySelector('[class*="premiumIcon"],[class*="nitroBadge"],[aria-label*="Nitro" i],[title*="Nitro" i]');
+    const nameEffect=knownEffects.find(v=>effectLabel.toLowerCase()===v||nameClasses.includes("effect-"+v))||"";
+    const nitroVisible=badges.some(b=>/nitro/i.test(b.name))||labels.some(v=>/nitro|subscriber since/i.test(v))||
+      !!root.querySelector('[class*="premiumIcon"],[class*="nitroBadge"],[aria-label*="Nitro" i],[title*="Nitro" i]');
     const actionLabels=[...root.querySelectorAll("button,[role=button]")].filter(visible).map(el=>clean(el.innerText||el.getAttribute("aria-label")));
-    const friendStatus=actionLabels.some(v=>/remove friend|unfriend/i.test(v))?"Friends":actionLabels.some(v=>/accept friend request/i.test(v))?"Incoming request":actionLabels.some(v=>/pending|cancel friend request/i.test(v))?"Request pending":actionLabels.some(v=>/add friend|send friend request/i.test(v))?"Not friends":"Not exposed";
+    const friendStatus=actionLabels.some(v=>/remove friend|unfriend/i.test(v))?"Friends":
+      actionLabels.some(v=>/accept friend request/i.test(v))?"Incoming request":
+      actionLabels.some(v=>/pending|cancel friend request/i.test(v))?"Request pending":
+      actionLabels.some(v=>/add friend|send friend request/i.test(v))?"Not friends":"Not exposed";
     const tagNode=first(root,['[class*="guildTag"]','[class*="serverTag"]','[class*="clanTag"]']);
-    const serverTag=tagNode?{
-      name:clean(tagNode.innerText||tagNode.getAttribute("aria-label")),
-      icon:originalCdnUrl(mediaUrl(tagNode)),
-      serverName:clean(tagNode.getAttribute("aria-label")||tagNode.title||"")
-    }:null;
+    const serverTag=tagNode?{name:clean(tagNode.innerText||tagNode.getAttribute("aria-label")),
+      icon:originalCdnUrl(mediaUrl(tagNode)),serverName:clean(tagNode.getAttribute("aria-label")||tagNode.title||"")}:null;
+    const gameCollection=readGameCollection(root);
     return {
-      id,displayName:displayName||"Unknown user",username:username||"",
-      avatar,banner:bannerData.url,bannerColor,
-      status:readPresence(root),friendStatus,
+      id,displayName:displayName||"Unknown user",username:username||"",avatar,banner:bannerData.url,
+      bannerColor,status:readPresence(root),friendStatus,
       privacy:labels.some(v=>/private profile/i.test(v))?"Private":"Not exposed by Discord UI",
       nitro:nitroVisible?"Visible":"Not exposed by Discord UI",
-      badges,decorations,effects,frames,nameplates,wishlist,
-      bio:bio||"",customStatus:customStatus||"",info:customStatus||"",
-      activity:readActivities(root),
-      nameStyle:{
-        font:customFont,
-        color:nameColor,
-        effect:nameEffect,
-        gradient:nameStyle?.backgroundImage&&nameStyle.backgroundImage!=="none"?nameStyle.backgroundImage:""
-      },
-      backgroundColor:bgColor,serverTag,
-      source,updatedAt:Date.now()
+      badges,decorations,effects,frames,nameplates,wishlist,bio,info,customStatus:info,
+      activity:readActivities(root),gameCollection,
+      nameStyle:{font:customFont,color:nameColor,effect:nameEffect,
+        gradient:nameStyle?.backgroundImage&&nameStyle.backgroundImage!=="none"?nameStyle.backgroundImage:""},
+      backgroundColor:bgColor,serverTag,source,updatedAt:Date.now()
     };
   }
   function readSelfPanel(){
