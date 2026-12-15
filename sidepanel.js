@@ -72,7 +72,7 @@ async function download(url,name){const r=await chrome.runtime.sendMessage({type
 async function refresh(){
  try{
   const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}
-  await connect();const r=await chrome.runtime.sendMessage({type:"DISPY_GET_ACTIVE_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
+  const r=await chrome.runtime.sendMessage({type:"DISPY_GET_ACTIVE_SNAPSHOT"});if(!r?.ok)throw new Error(r?.error||"Snapshot failed");
   const d=r.data||{};for(const u of d.users||[])merge(u);
   friends=d.friends||friends;servers=d.servers||servers;media=d.media||media;
   if(d.self&&d.self.id){selfProfile={...(selfProfile||{}),...d.self};}
@@ -117,7 +117,16 @@ async function openMyProfile(){
   render();
  }catch(e){if(request===profileRequest&&summary())summary().textContent=e.message;}
 }
-chrome.runtime.onMessage.addListener(m=>{if(m?.type==="DISPY_DISCOVERED_USERS"&&authState?.connected){for(const u of m.users||[])merge(u);persist().then(()=>{summary().textContent=profileList().length+" profiles discovered · automatic scanning active";if(page==="overview")render();});}});
+chrome.runtime.onMessage.addListener(m=>{
+ if(m?.type==="DISPY_SCAN_UPDATE"&&authState?.connected){
+  for(const u of m.users||[])merge(u);
+  persist().then(()=>{
+   const label=profileList().length+" profiles discovered · live scanning";
+   const node=summary();if(node)node.textContent=label;
+   if(page==="overview")render();
+  });
+ }
+});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",async()=>{const auth=await checkAuth();if(!auth?.connected){renderAuthGate(auth?.error);return;}profileRequest++;page=b.dataset.page;selected=null;if(page==="myprofile")openMyProfile();else render();}));
 $("#refresh").addEventListener("click",refresh);
 content.addEventListener("click",async e=>{
