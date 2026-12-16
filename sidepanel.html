@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispy Element</title><link rel="stylesheet" href="sidepanel.css"></head>
-<body><header><div class="brand"><img src="dispy.svg" alt="Dispy"><div><strong>Dispy <span>Element</span></strong><small>Asset discovery</small></div></div><button id="rescan" title="Rescan page">↻</button></header>
+<body>
+<header><div class="brand"><img src="dispy.svg" alt="Dispy"><div><strong>Dispy <span>Element</span></strong><small>Asset discovery</small></div></div><button id="rescan" title="Rescan page">↻</button></header>
 <section class="overview"><div><strong id="total">0</strong><span>ASSETS FOUND</span></div><div><strong id="images">0</strong><span>IMAGES</span></div><div><strong id="media">0</strong><span>MEDIA & FILES</span></div></section>
 <div class="toolbar"><input id="search" type="search" placeholder="Search files, URLs, types…"><select id="filter"><option value="all">All assets</option><option value="image">Images</option><option value="video">Video</option><option value="audio">Audio</option><option value="document">Documents</option><option value="font">Fonts</option><option value="other">Other</option></select></div>
 <div class="actions"><span id="status">Waiting for page assets</span><button id="downloadAll">Download all</button></div>
 <main id="results"><div class="empty"><div class="symbol">◈</div><strong>No assets detected yet</strong><p>Open a webpage and Dispy Element will inspect resources as they load.</p></div></main>
+<div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Asset preview"><div class="viewer-head"><div><strong id="viewerName">Preview</strong><small id="viewerType"></small></div><button id="closeViewer" aria-label="Close preview">×</button></div><div id="viewerStage" class="viewer-stage"></div><div id="viewerInfo" class="viewer-info"></div><div class="viewer-actions"><button id="openAsset">Open in new tab</button><button id="saveAsset" class="primary">↓ Download</button></div></div>
 <footer><span>DISPY ELEMENT · LOCAL SCAN</span><span id="countLabel">0 ITEMS</span></footer><script src="sidepanel.js"></script></body></html>
