@@ -35,4 +35,16 @@ chrome.runtime.onMessage.addListener((msg,sender,sendResponse)=>{
 function safeFilename(name){return String(name).replace(/[\\/:*?"<>|]/g,"_").slice(0,180)||"asset";}
 chrome.tabs.onRemoved.addListener(id=>tabs.delete(id));
 chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status==="loading")tabs.delete(id);});
-chrome.runtime.onInstalled.addListener(()=>chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{}));
+
+// Side Panel API is not present in every Chromium-based browser/version.
+// Keep the extension usable by opening the scanner as a normal extension tab.
+chrome.runtime.onInstalled.addListener(()=>{
+  if (chrome.sidePanel?.setPanelBehavior) {
+    chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{});
+  }
+});
+chrome.action.onClicked.addListener(()=>{
+  if (!chrome.sidePanel?.setPanelBehavior) {
+    chrome.tabs.create({url:chrome.runtime.getURL("sidepanel.html")});
+  }
+});
