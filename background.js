@@ -1,23 +1,54 @@
-const HOSTS=new Set(["discord.com","canary.discord.com","ptb.discord.com"]);
-async function activeDiscordTab(){
- const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
- if(!tab?.id||!tab.url)throw new Error("Buka Discord Web di tab aktif terlebih dahulu.");
- if(!HOSTS.has(new URL(tab.url).hostname))throw new Error("Tab aktif bukan Discord Web.");
- return tab;
+const ASSET_TYPES = new Set(["image","media","font","object","xmlhttprequest","other"]);
+const MIME_RE = /^(image\\/|audio\\/|video\\/|font\\/|application\\/(pdf|json|octet-stream|zip|x-zip|vnd\\.|wasm)|text\\/(vtt|csv))/i;
+const EXT_RE = /\\.(avif|apng|bmp|gif|ico|jpe?g|png|svg|webp|tiff?|mp3|m4a|aac|ogg|opus|wav|flac|mp4|m4v|mov|webm|mkv|avi|mpg|mpeg|pdf|zip|rar|7z|gz|woff2?|ttf|otf|eot)(?:$|[?#])/i;
+const tabs = new Map();
+
+function bucket(tabId) {
+  if (!tabs.has(tabId)) tabs.set(tabId, new Map());
+  return tabs.get(tabId);
 }
-async function prepare(tab){
- await chrome.scripting.executeScript({target:{tabId:tab.id},files:["quest-engine.js"],world:"MAIN"});
+function add(tabId, item) {
+  if (tabId < 0 || !item?.url || /^(data:|chrome:|chrome-extension:|about:)/i.test(item.url)) return;
+  const key = item.url;
+  const map = bucket(tabId);
+  const prev = map.get(key) || {};
+  map.set(key, {...prev,...item, id:key, tabId, discoveredAt:prev.discoveredAt || Date.now()});
+  chrome.runtime.sendMessage({type:"ASSET_UPDATE",tabId,item:map.get(key)}).catch(()=>{});
 }
-chrome.runtime.onInstalled.addListener(()=>chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{}));
-chrome.runtime.onStartup.addListener(()=>chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{}));
-chrome.runtime.onMessage.addListener((m,s,respond)=>{
- if(!["DISPY_QUEST_SCAN","DISPY_QUEST_RUN","DISPY_QUEST_STOP"].includes(m?.type))return;
- (async()=>{
-  try{
-   const tab=await activeDiscordTab();await prepare(tab);
-   const type=m.type==="DISPY_QUEST_SCAN"?"DISPY_QUEST_SCAN_PAGE":m.type==="DISPY_QUEST_RUN"?"DISPY_QUEST_RUN_PAGE":"DISPY_QUEST_STOP_PAGE";
-   await chrome.tabs.sendMessage(tab.id,{type});
-   respond({ok:true,tabId:tab.id});
-  }catch(e){respond({ok:false,error:e.message||"Tidak dapat menghubungi Discord."});}
- })();return true;
+chrome.webRequest.onHeadersReceived.addListener(details => {
+  if (!ASSET_TYPES.has(details.type)) return;
+  const headers = details.responseHeaders || [];
+  const contentType = headers.find(h=>h.name.toLowerCase()==="content-type")?.value?.split(";")[0] || "";
+  const disposition = headers.find(h=>h.name.toLowerCase()==="content-disposition")?.value || "";
+  if (!MIME_RE.test(contentType) && !EXT_RE.test(details.url) && !/attachment/i.test(disposition)) return;
+  add(details.tabId,{url:details.url,mime:contentType,resourceType:details.type,source:"Network",filename:filenameFrom(details.url,disposition),size:headers.find(h=>h.name.toLowerCase()==="content-length")?.value || null});
+},{urls:["<all_urls>"]},["responseHeaders"]);
+function filenameFrom(url, disposition="") {
+  const match=disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+  if(match) try{return decodeURIComponent(match[1].replace(/^"|"$/g,""));}catch{}
+  try{return decodeURIComponent(new URL(url).pathname.split("/").pop() || "asset");}catch{return "asset";}
+}
+chrome.runtime.onMessage.addListener((msg,sender,sendResponse)=>{
+  if(msg?.type==="ASSET_FOUND" && sender.tab) {
+    add(sender.tab.id,{...msg.item,source:msg.item.source || "Page"});
+    sendResponse({ok:true});
+  } else if(msg?.type==="GET_ASSETS") {
+    const tabId=msg.tabId;
+    sendResponse({items:[...(tabs.get(tabId)?.values() || [])]});
+  } else if(msg?.type==="DOWNLOAD_ASSET") {
+    const item=msg.item;
+    if(!item?.url) {sendResponse({ok:false,error:"Missing asset URL"});return;}
+    chrome.downloads.download({url:item.url,filename:safeFilename(item.filename || filenameFrom(item.url)),saveAs:true},id=>{
+      const error=chrome.runtime.lastError?.message;
+      sendResponse(error?{ok:false,error}:{ok:true,id});
+    });
+    return true;
+  } else if(msg?.type==="CLEAR_ASSETS") {
+    tabs.delete(msg.tabId);
+    sendResponse({ok:true});
+  }
 });
+function safeFilename(name){return String(name).replace(/[\\/:*?"<>|]/g,"_").slice(0,180) || "asset";}
+chrome.tabs.onRemoved.addListener(id=>tabs.delete(id));
+chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status==="loading") tabs.delete(id);});
+chrome.runtime.onInstalled.addListener(()=>chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{}));

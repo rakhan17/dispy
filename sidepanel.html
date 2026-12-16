@@ -1,13 +1,8 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Dispy Quest</title><link rel="stylesheet" href="sidepanel.css"></head>
-<body>
-<header class="topbar"><div class="brand"><img src="dispy.svg" alt="Dispy"><div><b>Dispy</b><small>QUEST AUTOMATION</small></div></div><div class="status" id="status"><i></i><span>Not connected</span></div></header>
-<main>
-  <section class="hero"><div class="eyebrow">QUEST CONTROL CENTER</div><h1>Push your quests.</h1><p>Kelola dan pantau Quest Discord dari satu tempat.</p></section>
-  <section class="stats"><article><strong id="total">0</strong><span>ACTIVE QUESTS</span></article><article><strong id="done">0</strong><span>COMPLETED</span></article><article><strong id="running">0</strong><span>IN PROGRESS</span></article></section>
-  <section class="toolbar"><div><h2>Your quests</h2><span id="subtitle">Menunggu koneksi Discord</span></div><button id="refresh" class="icon-btn" title="Refresh">↻</button></section>
-  <div id="quest-list" class="quest-list"><div class="empty"><span class="empty-icon">✦</span><b>Belum ada Quest</b><p>Buka Discord Quest Home, lalu refresh daftar.</p></div></div>
-  <section class="actions"><button id="push" class="push-btn" disabled><span>✦</span> Push All Quests</button><button id="stop" class="stop-btn" disabled>Stop</button></section>
-  <p class="footnote">Dispy berjalan lokal di browser. Tidak memerlukan bot atau server eksternal.</p>
-</main>
-<script src="sidepanel.js"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispy Element</title><link rel="stylesheet" href="sidepanel.css"></head>
+<body><header><div class="brand"><img src="dispy.svg" alt="Dispy"><div><strong>Dispy <span>Element</span></strong><small>Asset discovery</small></div></div><button id="rescan" title="Rescan page">↻</button></header>
+<section class="overview"><div><strong id="total">0</strong><span>ASSETS FOUND</span></div><div><strong id="images">0</strong><span>IMAGES</span></div><div><strong id="media">0</strong><span>MEDIA & FILES</span></div></section>
+<div class="toolbar"><input id="search" type="search" placeholder="Search files, URLs, types…"><select id="filter"><option value="all">All assets</option><option value="image">Images</option><option value="video">Video</option><option value="audio">Audio</option><option value="document">Documents</option><option value="font">Fonts</option><option value="other">Other</option></select></div>
+<div class="actions"><span id="status">Waiting for page assets</span><button id="downloadAll">Download all</button></div>
+<main id="results"><div class="empty"><div class="symbol">◈</div><strong>No assets detected yet</strong><p>Open a webpage and Dispy Element will inspect resources as they load.</p></div></main>
+<footer><span>DISPY ELEMENT · LOCAL SCAN</span><span id="countLabel">0 ITEMS</span></footer><script src="sidepanel.js"></script></body></html>

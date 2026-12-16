@@ -1,43 +1,36 @@
-const $=s=>document.querySelector(s);
-const state={quests:[],running:false,tabId:null};
-const labels={WATCH_VIDEO:"WATCH VIDEO",WATCH_VIDEO_ON_MOBILE:"WATCH ON MOBILE",PLAY_ON_DESKTOP:"PLAY ON DESKTOP",STREAM_ON_DESKTOP:"STREAM ON DESKTOP",PLAY_ACTIVITY:"PLAY ACTIVITY"};
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function status(text,online=false){$("#status").classList.toggle("online",online);$("#status span").textContent=text;}
+const $=id=>document.getElementById(id);
+let assets=new Map(),tabId=null;
+function classify(a){
+ const mime=(a.mime||"").toLowerCase(),url=(a.url||"").toLowerCase();
+ if(mime.startsWith("image/")||/\\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)(?:[?#]|$)/.test(url))return "image";
+ if(mime.startsWith("video/")||/\\.(mp4|m4v|mov|webm|mkv|avi)(?:[?#]|$)/.test(url))return "video";
+ if(mime.startsWith("audio/")||/\\.(mp3|m4a|aac|ogg|opus|wav|flac)(?:[?#]|$)/.test(url))return "audio";
+ if(mime.includes("pdf")||/\\.pdf(?:[?#]|$)/.test(url))return "document";
+ if(mime.startsWith("font/")||/\\.(woff2?|ttf|otf|eot)(?:[?#]|$)/.test(url))return "font";
+ return "other";
+}
+function filename(a){return a.filename||(()=>{try{return decodeURIComponent(new URL(a.url).pathname.split("/").pop())||"Unnamed asset"}catch{return "Unnamed asset"}})();}
 function render(){
- const done=state.quests.filter(q=>q.completed).length;
- const running=state.quests.filter(q=>!q.completed&&q.progress>0).length;
- $("#total").textContent=state.quests.length;$("#done").textContent=done;$("#running").textContent=running;
- $("#subtitle").textContent=state.running?"Quest sedang diproses":state.quests.length+" Quest terdeteksi";
- $("#push").disabled=state.running||!state.quests.some(q=>!q.completed);
- $("#stop").disabled=!state.running;
- if(!state.quests.length){$("#quest-list").innerHTML='<div class="empty"><span class="empty-icon">✦</span><b>Belum ada Quest</b><p>Buka Discord Quest Home, lalu tekan refresh.</p></div>';return;}
- $("#quest-list").innerHTML=state.quests.map(q=>{const pct=q.target?Math.min(100,Math.round(q.progress/q.target*100)):0;return '<article class="quest" data-id="'+esc(q.id)+'"><div class="quest-top"><div><div class="quest-name">'+esc(q.name)+'</div><div class="quest-type">'+esc(labels[q.type]||q.type||"DISCORD QUEST")+'</div></div><span class="pill '+(q.completed?"done":"")+'">'+(q.completed?"COMPLETED":q.progress>0?"IN PROGRESS":"READY")+'</span></div><div class="progress-meta"><span>Progress</span><span>'+Math.floor(q.progress||0)+' / '+Math.floor(q.target||0)+' sec</span></div><div class="track"><div class="fill" style="width:'+pct+'%"></div></div></article>';}).join("");
+ const q=$("search").value.toLowerCase(),filter=$("filter").value;
+ const all=[...assets.values()],shown=all.filter(a=>(filter==="all"||classify(a)===filter)&&(!q||[a.url,filename(a),a.mime,a.source].join(" ").toLowerCase().includes(q)));
+ $("total").textContent=all.length;$("images").textContent=all.filter(a=>classify(a)==="image").length;$("media").textContent=all.filter(a=>["video","audio","document","other","font"].includes(classify(a))).length;$("countLabel").textContent=shown.length+" ITEMS";
+ $("status").textContent=all.length? "Live scan · "+all.length+" discovered":"Scanning current page";
+ if(!shown.length){$("results").innerHTML='<div class="empty"><div class="symbol">◈</div><strong>No matching assets</strong><p>Try another filter or reload the page.</p></div>';return;}
+ $("results").innerHTML=shown.map((a,i)=>{const type=classify(a),name=filename(a),preview=type==="image"?'<img loading="lazy" src="'+escapeAttr(a.url)+'">':type==="video"?"▶":type==="audio"?"♫":type==="document"?"PDF":type==="font"?"Aa":"◇";
+ return '<article class="asset"><div class="preview">'+preview+'</div><div class="meta"><div class="name" title="'+escapeAttr(name)+'">'+escapeHtml(name)+'</div><div class="sub" title="'+escapeAttr(a.url)+'">'+escapeHtml(new URL(a.url).hostname+' · '+(a.source||"Page"))+'</div><span class="tag">'+type.toUpperCase()+(a.mime?' · '+escapeHtml(a.mime):"")+'</span></div><button class="get" data-index="'+i+'">↓ Save</button></article>';
+ }).join("");
+ [...$("results").querySelectorAll(".get")].forEach((b,i)=>b.addEventListener("click",()=>download(shown[i])));
 }
-async function scan(){
- status("Connecting…");
- const result=await chrome.runtime.sendMessage({type:"DISPY_QUEST_SCAN"});
- if(!result?.ok){status("Not connected");$("#subtitle").textContent=result?.error||"Buka Discord Web terlebih dahulu";return;}
- state.tabId=result.tabId;status("Connected",true);
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+const escapeAttr=escapeHtml;
+function download(a){chrome.runtime.sendMessage({type:"DOWNLOAD_ASSET",item:{...a,filename:filename(a)}},r=>{if(!r?.ok)$("status").textContent="Download failed: "+(r?.error||"unknown error");else $("status").textContent="Download started";});}
+async function init(){
+ const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});tabId=tab?.id;
+ if(tabId!=null){chrome.runtime.sendMessage({type:"GET_ASSETS",tabId},r=>{(r?.items||[]).forEach(a=>assets.set(a.url,a));render();});chrome.tabs.sendMessage(tabId,{type:"RESCAN"}).catch(()=>{});}
+ render();
 }
-$("#refresh").addEventListener("click",scan);
-$("#push").addEventListener("click",async()=>{
- state.running=true;render();status("Running",true);
- const result=await chrome.runtime.sendMessage({type:"DISPY_QUEST_RUN"});
- if(!result?.ok){state.running=false;status("Error");$("#subtitle").textContent=result?.error||"Gagal memulai Quest";render();}
- else state.tabId=result.tabId;
-});
-$("#stop").addEventListener("click",async()=>{await chrome.runtime.sendMessage({type:"DISPY_QUEST_STOP"});});
-chrome.runtime.onMessage.addListener(message=>{
- if(message?.type!=="DISPY_QUEST_EVENT")return;
- const {type,data={}}=message.event||{};
- if(type==="LIST"){state.quests=data.quests||[];status("Connected",true);render();}
- if(type==="START"){state.running=true;render();}
- if(type==="QUEST_START"||type==="PROGRESS"||type==="QUEST_DONE"){
-  const i=state.quests.findIndex(q=>q.id===data.id);
-  if(i>=0)state.quests[i]={...state.quests[i],...data};
-  render();
- }
- if(type==="FINISH"||type==="STOPPED"){state.running=false;status("Connected",true);$("#subtitle").textContent=data.message||"Queue finished";render();}
- if(type==="ERROR"){state.running=false;status("Error");$("#subtitle").textContent=data.message||"Quest error";render();}
-});
-scan();
+chrome.runtime.onMessage.addListener(msg=>{if(msg?.type==="ASSET_UPDATE"&&msg.tabId===tabId){assets.set(msg.item.url,msg.item);render();}});
+$("search").addEventListener("input",render);$("filter").addEventListener("change",render);
+$("rescan").addEventListener("click",()=>{if(tabId!=null)chrome.tabs.sendMessage(tabId,{type:"RESCAN"}).catch(()=>{});$("status").textContent="Rescanning…";});
+$("downloadAll").addEventListener("click",()=>{const list=[...assets.values()];list.forEach((a,i)=>setTimeout(()=>download(a),i*350));});
+init();
